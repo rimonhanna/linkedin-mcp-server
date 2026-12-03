@@ -409,9 +409,10 @@ def register_person_tools(
             Dict with url, status, message, and note_sent, plus ``profile``
             when include_profile is true.
             Statuses: pending, already_connected, connect_unavailable,
-            unavailable, dialog_not_found, not_sent, send_unverified,
-            send_failed, custom_note_limit_reached, note_control_not_found,
-            identity_unconfirmed, connected, or accepted.
+            unavailable, dialog_not_found, dialog_not_ready, not_sent,
+            send_unverified, send_failed, custom_note_limit_reached,
+            note_control_not_found, identity_unconfirmed, connected, or
+            accepted.
 
             ``identity_unconfirmed`` means linkedin_username was an id and
             the profile page that loaded could not be shown to be that
@@ -425,7 +426,15 @@ def register_person_tools(
             notice). ``dialog_not_found`` means the Connect click opened
             no dialog and no invitation reached the sent list; the
             ``message`` names the landing URL and any page notice. ``send_unverified`` means the dialog was submitted
-            but the sent list could not be read; check it before retrying.
+            but the sent list could not be read, or did not list the
+            invitation while the profile shows Pending; check LinkedIn
+            before retrying. ``dialog_not_ready`` means the invite dialog
+            never got past its empty shell (no text beyond a notifications
+            count), or its last button only closed it, so nothing in it was
+            clicked and the sent list shows no invitation; only the
+            empty-shell case is worth one retry. A dialog with text but no
+            Send button (a weekly-limit or other notice) is
+            ``connect_unavailable`` with its text, and is not to be retried.
 
             ``note_control_not_found`` means a note was given but the
             invite dialog's "Add a note" control could not be identified, so
