@@ -15,6 +15,7 @@ a mock, so the JS never executes and the signals are supplied directly.
 from __future__ import annotations
 
 from typing import Any
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -30,6 +31,7 @@ from linkedin_mcp_server.scraping.connection_actions import (
     ACTION_SIGNALS_JS,
     CLICK_CONNECT_JS,
     ConnectionActions,
+    _DialogNotReady,
     _InviteDialog,
 )
 from linkedin_mcp_server.scraping.navigation import PageNavigator
@@ -321,6 +323,140 @@ class TestConnectWithPerson:
         assert f"Dialog text: {LIMIT_DIALOG_TEXT}" in result["message"]
         mock_sent.assert_awaited_once_with("testuser")
 
+    async def test_sent_list_miss_with_pending_profile_is_unverified(self, mock_page):
+        """A real Send was clicked and the profile now reads Pending.
+
+        The sent list can lag a delivered invite; reporting not_sent there
+        invites a duplicate, so the profile is re-read and Pending wins over
+        the miss as send_unverified.
+        """
+        text = "Jane\n\n· 3rd\n\nEngineer\n\nConnect\nMore\nAbout\n"
+        reads = _reads(text, text)
+        actions = _actions(mock_page, reads)
+
+        with (
+            _patch_signals(actions, CONNECTABLE, _signals(pending=True)),
+            patch.object(
+                actions, "_click_connect", new_callable=AsyncMock, return_value=True
+            ),
+            patch.object(
+                actions,
+                "_submit_invite_dialog",
+                new_callable=AsyncMock,
+                return_value=(True, False, None, DIALOG_TEXT, None),
+            ),
+            patch.object(
+                actions,
+                "_invitation_in_sent_list",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == "send_unverified"
+        assert "Pending" in result["message"]
+        assert "does not list the invitation" in result["message"]
+        assert f"Dialog text: {DIALOG_TEXT}" in result["message"]
+        assert reads.await_count == 2
+
+    @pytest.mark.parametrize(
+        ("listed", "status"),
+        [(False, "dialog_not_ready"), (True, "connected")],
+    )
+    async def test_dialog_not_ready_is_checked_against_the_sent_list(
+        self, mock_page, listed, status
+    ):
+        """Nothing in the dialog was clicked, but the Connect click may have sent."""
+        text = "Jane\n\n· 3rd\n\nEngineer\n\nConnect\nMore\nAbout\n"
+        actions = _actions(mock_page, _reads(text))
+
+        with (
+            _patch_signals(actions, CONNECTABLE),
+            patch.object(
+                actions, "_click_connect", new_callable=AsyncMock, return_value=True
+            ),
+            patch.object(
+                actions,
+                "_submit_invite_dialog",
+                new_callable=AsyncMock,
+                side_effect=_DialogNotReady("no Send button", "0 notifications"),
+            ),
+            patch.object(
+                actions,
+                "_invitation_in_sent_list",
+                new_callable=AsyncMock,
+                return_value=listed,
+            ) as mock_sent,
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == status
+        mock_sent.assert_awaited_once_with("testuser")
+        if not listed:
+            assert "no Send button" in result["message"]
+            assert "Nothing in the dialog was clicked" in result["message"]
+            assert "sent invitations list does not show" in result["message"]
+            assert "Dialog text: 0 notifications" in result["message"]
+
+    async def test_a_notice_without_send_is_unavailable_not_retryable(self, mock_page):
+        """A weekly-limit notice has text but no Send: never dialog_not_ready.
+
+        dialog_not_ready invites a retry; a limit must not be retried, so a
+        dialog with text of its own and no Send keeps the unsubmittable
+        outcome with LinkedIn's words, and nothing in it is clicked.
+        """
+        text = "Jane\n\n· 3rd\n\nEngineer\n\nConnect\nMore\nAbout\n"
+        actions = _actions(mock_page, _reads(text))
+        _modal_at(mock_page, 0)
+        notice = _InviteDialog(
+            index=0,
+            buttons=1,
+            textareas=0,
+            email_input=False,
+            text=LIMIT_DIALOG_TEXT,
+            actionable=1,
+            send=False,
+        )
+
+        with (
+            _patch_signals(actions, CONNECTABLE),
+            patch.object(
+                actions, "_click_connect", new_callable=AsyncMock, return_value=True
+            ),
+            patch.object(
+                actions, "_ready_dialog", new_callable=AsyncMock, return_value=None
+            ),
+            patch.object(
+                actions,
+                "_dialog_snapshot",
+                new_callable=AsyncMock,
+                return_value=notice,
+            ),
+            patch.object(
+                actions,
+                "_dialog_text",
+                new_callable=AsyncMock,
+                return_value=LIMIT_DIALOG_TEXT,
+            ),
+            patch.object(
+                actions, "_click_dialog_primary_button", new_callable=AsyncMock
+            ) as mock_send,
+            patch.object(
+                actions, "_dismiss_dialog", new_callable=AsyncMock
+            ) as mock_dismiss,
+            patch.object(
+                actions, "_invitation_in_sent_list", new_callable=AsyncMock
+            ) as mock_sent,
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == "connect_unavailable"
+        assert f"Dialog text: {LIMIT_DIALOG_TEXT}" in result["message"]
+        mock_send.assert_not_awaited()
+        mock_dismiss.assert_awaited_once()
+        mock_sent.assert_not_awaited()
+
     async def test_email_gated_dialog_is_unavailable_and_never_sent(self, mock_page):
         """An invite modal asking for the member's email is not submitted.
 
@@ -370,7 +506,7 @@ class TestConnectWithPerson:
         mock_sent.assert_not_awaited()
 
     async def test_unsettled_dialog_is_dismissed_not_submitted(self, mock_page):
-        """A modal that never stops changing is reported, not acted on."""
+        """A modal that never renders or settles is reported, not acted on."""
         text = "Jane\n\n· 3rd\n\nEngineer\n\nConnect\nMore\nAbout\n"
         actions = _actions(mock_page, _reads(text))
         _modal_at(mock_page, 0)
@@ -392,13 +528,73 @@ class TestConnectWithPerson:
             patch.object(
                 actions, "_dismiss_dialog", new_callable=AsyncMock
             ) as mock_dismiss,
+            patch.object(
+                actions,
+                "_invitation_in_sent_list",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
         ):
             result = await actions.connect_with_person("testuser")
 
-        assert result["status"] == "connect_unavailable"
+        assert result["status"] == "dialog_not_ready"
         assert "Dialog text: Conn" in result["message"]
+        assert "does not show an invitation" in result["message"]
         mock_send.assert_not_awaited()
         mock_dismiss.assert_awaited_once()
+
+    @pytest.mark.parametrize("capture_fails", [False, True])
+    async def test_unready_dialog_writes_diagnostics_best_effort(
+        self, mock_page, tmp_path, capture_fails
+    ):
+        """The never-rendered modal leaves evidence; a failed capture changes nothing."""
+        text = "Jane\n\n· 3rd\n\nEngineer\n\nConnect\nMore\nAbout\n"
+        actions = _actions(mock_page, _reads(text))
+        _modal_at(mock_page, 0)
+        mock_page.screenshot = AsyncMock()
+        trace_dir = patch(
+            "linkedin_mcp_server.scraping.connection_actions.get_trace_dir",
+            side_effect=RuntimeError("boom") if capture_fails else None,
+            return_value=tmp_path,
+        )
+
+        with (
+            trace_dir,
+            _patch_signals(actions, CONNECTABLE),
+            patch.object(
+                actions, "_click_connect", new_callable=AsyncMock, return_value=True
+            ),
+            patch.object(
+                actions, "_ready_dialog", new_callable=AsyncMock, return_value=None
+            ),
+            patch.object(
+                actions, "_dialog_text", new_callable=AsyncMock, return_value=""
+            ),
+            patch.object(actions, "_dismiss_dialog", new_callable=AsyncMock),
+            patch.object(
+                actions,
+                "_invitation_in_sent_list",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
+        ):
+            result = await actions.connect_with_person("testuser")
+
+        assert result["status"] == "dialog_not_ready"
+        attached = {c.args[0] for c in mock_page.on.call_args_list}
+        assert {"response", "requestfailed", "console"} <= attached
+        assert mock_page.remove_listener.call_count == len(attached)
+        reports = list(tmp_path.glob("invite-dialog-not-ready-*.json"))
+        if capture_fails:
+            assert reports == []
+        else:
+            assert len(reports) == 1
+            assert set(json.loads(reports[0].read_text())) == {
+                "dom",
+                "requests",
+                "console_errors",
+            }
+            mock_page.screenshot.assert_awaited_once()
 
     async def test_connectable_no_dialog_returns_dialog_not_found(self, mock_page):
         """Click opened nothing and nothing was sent → dialog_not_found.
@@ -1732,6 +1928,23 @@ class TestInviteDialogScope:
         assert await actions._fill_note_editor("Hello") is False
         mock_page.locator.assert_not_called()
 
+    async def test_a_dialog_without_a_send_button_is_never_clicked(self, mock_page):
+        """No marked primary (none, or only a close control): raise, click nothing."""
+        actions = _actions(mock_page)
+        buttons = MagicMock()
+        buttons.click = AsyncMock()
+        _scope_dialog(mock_page, buttons=buttons, textarea=MagicMock())
+
+        with (
+            patch.object(
+                actions, "_primary_button", new_callable=AsyncMock, return_value=None
+            ),
+            pytest.raises(_DialogNotReady, match="no Send button"),
+        ):
+            await actions._click_dialog_primary_button()
+
+        buttons.click.assert_not_called()
+
 
 class TestModalPolling:
     """The open/closed waits poll the modal index; nothing else is consulted.
@@ -1752,7 +1965,12 @@ class TestModalPolling:
             index=0, buttons=1, textareas=0, email_input=False, text="Connect"
         )
         full = _InviteDialog(
-            index=0, buttons=2, textareas=0, email_input=False, text="Connect note"
+            index=0,
+            buttons=2,
+            textareas=0,
+            email_input=False,
+            text="Connect note",
+            actionable=2,
         )
 
         with (
@@ -1768,6 +1986,65 @@ class TestModalPolling:
 
         assert mock_snapshot.await_count == 5
         assert mock_sleep.await_args_list == [((0.25,), {})] * 4
+
+    async def test_ready_never_accepts_the_empty_shell(self, mock_page):
+        """The shell the modal mounts as is settled but not the invite.
+
+        Measured 2026-12-03: its only control was the icon-only close button
+        and its text the notifications counter. Accepted as ready, its X was
+        clicked as the Send and the invite went nowhere.
+        """
+        actions = _actions(mock_page)
+        shell = _InviteDialog(
+            index=0,
+            buttons=1,
+            textareas=0,
+            email_input=False,
+            text="0 notifications",
+            actionable=0,
+            send=False,
+        )
+        loop = MagicMock()
+        loop.time = MagicMock(side_effect=[0.0] + [0.0] * 5 + [99.0])
+
+        with (
+            patch.object(
+                actions, "_dialog_snapshot", new_callable=AsyncMock, return_value=shell
+            ) as mock_snapshot,
+            patch(
+                "linkedin_mcp_server.scraping.connection_actions.asyncio"
+                ".get_running_loop",
+                return_value=loop,
+            ),
+            _no_poll_sleep(),
+        ):
+            assert await actions._ready_dialog(timeout=10000) is None
+
+        assert mock_snapshot.await_count == 6
+
+    @pytest.mark.parametrize(
+        ("text", "actionable", "send", "rendered"),
+        [
+            ("Add a note to your invitation?", 1, True, True),
+            ("Add a note to your invitation?", 2, False, True),
+            ("Add a note to your invitation?", 1, False, False),
+            ("0 notifications", 2, True, False),
+            ("", 2, True, False),
+        ],
+        ids=["send-named", "two-buttons", "one-unnamed", "counter-only", "no-text"],
+    )
+    def test_rendered_needs_text_and_a_send(self, text, actionable, send, rendered):
+        dialog = _InviteDialog(
+            index=0,
+            buttons=actionable + 1,
+            textareas=0,
+            email_input=False,
+            text=text,
+            actionable=actionable,
+            send=send,
+        )
+
+        assert dialog.rendered is rendered
 
     async def test_ready_gives_up_on_a_modal_that_never_settles(self, mock_page):
         actions = _actions(mock_page)
@@ -1818,11 +2095,19 @@ class TestModalPolling:
                 "textareas": 0,
                 "emailInput": True,
                 "text": "x",
+                "actionable": 1,
+                "send": True,
             }
         )
 
         assert await actions._dialog_snapshot() == _InviteDialog(
-            index=1, buttons=2, textareas=0, email_input=True, text="x"
+            index=1,
+            buttons=2,
+            textareas=0,
+            email_input=True,
+            text="x",
+            actionable=1,
+            send=True,
         )
         mock_page.evaluate.assert_awaited_once_with(_INVITE_DIALOG_SNAPSHOT_JS)
 

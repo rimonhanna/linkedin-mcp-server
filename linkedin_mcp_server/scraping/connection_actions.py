@@ -31,11 +31,16 @@ from typing import Any
 from urllib.parse import quote_plus
 
 import asyncio
+import json
 import logging
 import re
+import time
 
 from patchright.async_api import TimeoutError as PlaywrightTimeoutError
 
+from linkedin_mcp_server.common_utils import secure_mkdir, secure_write_text
+from linkedin_mcp_server.debug_trace import get_trace_dir
+from linkedin_mcp_server.privacy import redact_private_navigation_value
 import linkedin_mcp_server.scraping.connection as connection
 from linkedin_mcp_server.core.exceptions import InvalidReferenceError
 from linkedin_mcp_server.exceptions import ActionLimitError
@@ -110,6 +115,33 @@ const primaryButton = (d) => {
   const buttons = ownControls(d, 'button, [role="button"]');
   return buttons.length ? buttons[buttons.length - 1] : null;
 };
+// A control that only closes the dialog: one with no text of its own (the
+// icon-only X) or one named for closing in a known locale. Measured
+// 2026-12-03: the empty shell the modal mounts as holds only the X, so as
+// "the last button" it was clicked as the Send and the invite went nowhere.
+//
+// Locale limit: CLOSE_NAME and SEND_NAME are per-locale tables (en, nl, fr,
+// de, es, pt, it, pl). The structural signals carry the decision: an
+// icon-only control is a close control in any locale, and a dialog with two
+// text buttons besides it is rendered. SEND_NAME only lets the one-button
+// layout ("Send without a note" beside a non-button "Add a note") count as
+// rendered; in a locale missing from the table that layout never does, and
+// the result is dialog_not_ready with nothing clicked.
+const CLOSE_NAME = /\b(dismiss|close|cancel|sluiten|annuleren|fermer|annuler|schlie(ß|ss)en|abbrechen|cerrar|cancelar|fechar|chiudi|annulla|zamknij|anuluj)\b/i;
+const SEND_NAME = /\b(send|senden|envoyer|verzenden|versturen|enviar|invia|inviare|wyślij)\b/i;
+const squash = (s) => (s || '').replace(/\s+/g, ' ').trim();
+const isCloseControl = (b) => {
+  const text = squash(b.innerText);
+  const label = squash(b.getAttribute('aria-label'));
+  if (CLOSE_NAME.test(text) || CLOSE_NAME.test(label)) return true;
+  // An icon-only button is a close control unless its label names a send.
+  return !text && !SEND_NAME.test(label);
+};
+const actionButtons = (d) => ownControls(d, 'button, [role="button"]').filter(
+  (b) => !isCloseControl(b)
+);
+const isSendButton = (b) => !!b && !isCloseControl(b)
+  && (SEND_NAME.test(squash(b.innerText)) || SEND_NAME.test(squash(b.getAttribute('aria-label'))));
 function ownText(d) {
   const copy = d.cloneNode(true);
   copy.querySelectorAll(LIVE).forEach((el) => el.remove());
@@ -230,7 +262,8 @@ _MARK_NOTE_CONTROL_JS = (
 )
 
 # Marks the primary for the Send click, chosen exactly as the note-control
-# finder chooses the element it must never click.
+# finder chooses the element it must never click. A primary that is a close
+# control is never marked, so it can never be clicked as the Send.
 _PRIMARY_MARK = "data-mcp-primary"
 _MARK_PRIMARY_JS = (
     "() => {"
@@ -241,7 +274,7 @@ _MARK_PRIMARY_JS = (
   if (!dialog) return false;
   dialog.querySelectorAll('[' + MARK + ']').forEach((el) => el.removeAttribute(MARK));
   const primary = primaryButton(dialog);
-  if (!primary) return false;
+  if (!primary || isCloseControl(primary)) return false;
   primary.setAttribute(MARK, '');
   return true;
 }
@@ -249,8 +282,9 @@ _MARK_PRIMARY_JS = (
 )
 
 # What the readiness wait compares between polls: the modal's position among
-# the dialogs, its control counts and its own text. Counts and presence only,
-# never a label: the email field is found by its input type.
+# the dialogs, its control counts and its own text. The email field is found
+# by its input type; ``actionable`` and ``send`` are what tell the rendered
+# invite apart from the shell the modal mounts as.
 _INVITE_DIALOG_SNAPSHOT_JS = (
     "() => {"
     + _INVITE_MODAL_FNS_JS
@@ -263,6 +297,8 @@ _INVITE_DIALOG_SNAPSHOT_JS = (
     textareas: ownControls(dialog, 'textarea').length,
     emailInput: ownControls(dialog, EMAIL_INPUT).length > 0,
     text: ownText(dialog),
+    actionable: actionButtons(dialog).length,
+    send: isSendButton(primaryButton(dialog)),
   };
 }
 """
@@ -297,6 +333,11 @@ _SENT_LIST_HAS_USER_JS = r"""
   });
 }
 """
+
+_BUTTON_NAME_JS = """(b) => ({
+  label: b.getAttribute("aria-label"),
+  text: (b.innerText || "").trim().slice(0, 40),
+})"""
 
 # Text LinkedIn surfaces outside a dialog when it refuses to open one:
 # toasts and inline banners carry a live-region role. Raw text, returned
@@ -662,10 +703,126 @@ class _InviteDialog:
     textareas: int
     email_input: bool
     text: str
+    #: Rendered buttons outside live regions that are not close controls.
+    actionable: int = 0
+    #: Whether the primary (last) button is named as a send.
+    send: bool = False
 
+    @property
+    def rendered(self) -> bool:
+        """Whether the modal holds its content, not just the shell it mounts as.
+
+        The shell's only control is the icon-only close button, and the text
+        it shows is a notifications counter, so neither counts.
+        """
+        return self.has_text and (self.actionable >= 2 or self.send)
+
+    @property
+    def has_text(self) -> bool:
+        """Whether the modal shows text of its own beyond a notifications count."""
+        return bool(_NOTIFICATION_COUNT.sub("", self.text).strip())
+
+
+_NOTIFICATION_COUNT = re.compile(r"\b\d+\s+notifications?\b", re.IGNORECASE)
 
 #: Consecutive identical reads, 250 ms apart, before the modal is acted on.
 _DIALOG_SETTLED_READS = 3
+
+
+class _DialogNotReady(Exception):
+    """The invite dialog never showed a Send button safe to click.
+
+    Raised before anything in the dialog is clicked; the dialog has been
+    dismissed by the time the caller sees it.
+    """
+
+    def __init__(self, reason: str, dialog_text: str | None = None):
+        super().__init__(reason)
+        self.reason = reason
+        self.dialog_text = dialog_text
+
+
+# Evidence for a modal that never rendered: what it holds, and whether its
+# content could sit where a DOM read cannot see it (an iframe, a shadow root).
+_DIALOG_DIAGNOSTICS_JS = r"""
+([selector, index, limit]) => {
+  const shadowHosts = (root) =>
+    [...root.querySelectorAll('*')].filter((el) => el.shadowRoot).length;
+  const dialog = index >= 0 ? document.querySelectorAll(selector)[index] : null;
+  const html = dialog ? dialog.outerHTML : '';
+  return {
+    dialogHtml: html.slice(0, limit),
+    dialogHtmlLength: html.length,
+    dialogIframes: dialog ? dialog.querySelectorAll('iframe').length : 0,
+    dialogShadowHosts: dialog ? shadowHosts(dialog) : 0,
+    documentIframes: document.querySelectorAll('iframe').length,
+    documentShadowHosts: shadowHosts(document),
+    roleDialogs: document.querySelectorAll('[role="dialog"]').length,
+    artdecoModals: document.querySelectorAll('.artdeco-modal').length,
+  };
+}
+"""
+
+_PAGE_EVENT_LIMIT = 200
+
+
+class _PageEventLog:
+    """Responses, failed requests and console errors seen while attached."""
+
+    def __init__(self, page: Any):
+        self._page = page
+        self.requests: list[dict[str, Any]] = []
+        self.console_errors: list[str] = []
+        self._handlers = {
+            "response": self._guarded(self._on_response),
+            "requestfailed": self._guarded(self._on_request_failed),
+            "console": self._guarded(self._on_console),
+        }
+
+    @staticmethod
+    def _guarded(handler: Callable[[Any], None]) -> Callable[[Any], None]:
+        # A handler that raises would surface inside the driver's event
+        # dispatch, so a diagnostic read never lets an error out.
+        def run(event: Any) -> None:
+            try:
+                handler(event)
+            except Exception:
+                logger.debug("Page event record failed", exc_info=True)
+
+        return run
+
+    def attach(self) -> None:
+        for event, handler in self._handlers.items():
+            self._page.on(event, handler)
+
+    def detach(self) -> None:
+        for event, handler in self._handlers.items():
+            self._page.remove_listener(event, handler)
+
+    def _on_response(self, response: Any) -> None:
+        if len(self.requests) < _PAGE_EVENT_LIMIT:
+            self.requests.append(
+                {
+                    "url": response.url,
+                    "status": response.status,
+                    "resource_type": response.request.resource_type,
+                }
+            )
+
+    def _on_request_failed(self, request: Any) -> None:
+        if len(self.requests) < _PAGE_EVENT_LIMIT:
+            self.requests.append(
+                {
+                    "url": request.url,
+                    "status": None,
+                    "resource_type": request.resource_type,
+                    "failure": request.failure,
+                }
+            )
+
+    def _on_console(self, message: Any) -> None:
+        if message.type == "error" and len(self.console_errors) < _PAGE_EVENT_LIMIT:
+            self.console_errors.append(message.text)
 
 
 # One main-profile read of one member, by username. The person workflow owns
@@ -687,6 +844,75 @@ class ConnectionActions:
         self._session = session
         self._navigator = navigator
         self._read_main_profile = read_main_profile
+        self._page_events: _PageEventLog | None = None
+
+    def _start_page_events(self) -> None:
+        self._stop_page_events()
+        try:
+            events = _PageEventLog(self._session.page)
+            events.attach()
+            self._page_events = events
+        except Exception:
+            logger.info("Page event capture could not start", exc_info=True)
+
+    def _stop_page_events(self) -> _PageEventLog | None:
+        events, self._page_events = self._page_events, None
+        if events is not None:
+            try:
+                events.detach()
+            except Exception:
+                logger.info("Page event capture could not stop", exc_info=True)
+        return events
+
+    async def _capture_dialog_not_ready(self, events: _PageEventLog | None) -> None:
+        """Write what the page held when the invite dialog never rendered.
+
+        Best effort and only into an existing trace run: a failure here is
+        logged and never changes what the caller reports.
+        """
+        try:
+            trace_dir = get_trace_dir()
+            if trace_dir is None:
+                return
+            page = self._session.page
+            stamp = f"{time.time_ns() // 1_000_000}"
+            screens = trace_dir / "screens"
+            secure_mkdir(screens)
+            screenshot = screens / f"invite-dialog-not-ready-{stamp}.png"
+            try:
+                await page.screenshot(path=str(screenshot), full_page=True)
+            except Exception:
+                logger.info("Invite dialog screenshot failed", exc_info=True)
+            try:
+                dom = await page.evaluate(
+                    _DIALOG_DIAGNOSTICS_JS,
+                    [_DIALOG_SELECTOR, await self._modal_index(), 8192],
+                )
+            except Exception as exc:
+                dom = {"error": str(exc)}
+            report = trace_dir / f"invite-dialog-not-ready-{stamp}.json"
+            secure_write_text(
+                report,
+                json.dumps(
+                    redact_private_navigation_value(
+                        {
+                            "dom": dom,
+                            "requests": events.requests if events else None,
+                            "console_errors": (
+                                events.console_errors if events else None
+                            ),
+                        }
+                    ),
+                    indent=2,
+                ),
+            )
+            logger.info(
+                "Invite dialog not-ready diagnostics: %s, screenshot %s",
+                report,
+                screenshot,
+            )
+        except Exception:
+            logger.info("Invite dialog diagnostics capture failed", exc_info=True)
 
     async def _modal_index(self) -> int:
         """Index of the invite modal among the page's dialogs, -1 if none."""
@@ -704,18 +930,20 @@ class ConnectionActions:
                 textareas=int(data["textareas"]),
                 email_input=bool(data["emailInput"]),
                 text=str(data["text"]),
+                actionable=int(data["actionable"]),
+                send=bool(data["send"]),
             )
         except Exception:
             return None
 
     async def _ready_dialog(self, *, timeout: int = 10000) -> _InviteDialog | None:
-        """Poll until the invite modal is present and settled, ``None`` if not.
+        """Poll until the invite modal is rendered and settled, ``None`` if not.
 
         Deliberately not "any dialog is visible": chat windows are dialogs
-        that never close, so that question always answers yes. Settled means
-        the same read ``_DIALOG_SETTLED_READS`` times running: the modal
-        mounts before its content does, and a decision made on the first
-        read is made on a dialog that is not there yet.
+        that never close, so that question always answers yes. Rendered is
+        ``_InviteDialog.rendered``: the modal mounts as a shell holding only
+        its close button, and its content arrives seconds later. Settled
+        means the same rendered read ``_DIALOG_SETTLED_READS`` times running.
         """
         deadline = asyncio.get_running_loop().time() + timeout / 1000
         last: _InviteDialog | None = None
@@ -724,11 +952,15 @@ class ConnectionActions:
             snapshot = await self._dialog_snapshot()
             same = same + 1 if snapshot is not None and snapshot == last else 1
             last = snapshot
-            if snapshot is not None and same >= _DIALOG_SETTLED_READS:
+            if (
+                snapshot is not None
+                and snapshot.rendered
+                and same >= _DIALOG_SETTLED_READS
+            ):
                 return snapshot
             if asyncio.get_running_loop().time() >= deadline:
                 if snapshot is not None:
-                    logger.info("Invite dialog never settled: %s", snapshot)
+                    logger.info("Invite dialog never became ready: %s", snapshot)
                 return None
             await asyncio.sleep(0.25)
 
@@ -808,14 +1040,26 @@ class ConnectionActions:
 
         LinkedIn consistently places the primary action as the last button.
         Returns False (rather than raising) when the click is intercepted or
-        times out, so callers can fall back to a keyboard submit.
+        times out, so callers can fall back to a keyboard submit. Raises
+        ``_DialogNotReady`` without clicking when the last button is a close
+        control or there is none: clicking that closes the dialog unsent.
         """
         dialog = await self._invite_dialog()
         if dialog is None:
             return False
         primary = await self._primary_button(dialog)
         if primary is None:
-            return False
+            raise _DialogNotReady(
+                "the invite dialog showed no Send button (its last button is"
+                " missing or only closes the dialog)"
+            )
+        try:
+            logger.info(
+                "Clicking invite dialog button: %s",
+                await primary.evaluate(_BUTTON_NAME_JS),
+            )
+        except Exception:
+            logger.debug("Invite dialog button name read failed", exc_info=True)
         try:
             await primary.click(timeout=timeout)
             return True
@@ -946,6 +1190,15 @@ class ConnectionActions:
         except Exception:
             return ""
         return " ".join(text.split())
+
+    async def _log_dialog_buttons(self) -> None:
+        try:
+            logger.info(
+                "Invite dialog buttons: %s",
+                await self._session.page.evaluate(_DIALOG_BUTTONS_JS),
+            )
+        except Exception:
+            logger.debug("Invite dialog button dump failed", exc_info=True)
 
     async def _page_alerts(self) -> str:
         """Raw text of live-region banners/toasts on the page, empty if none."""
@@ -1090,29 +1343,46 @@ class ConnectionActions:
         nothing was clicked, the dialog is dismissed, and it holds the reason
         and every clickable element in the dialog.
 
+        A dialog that shows text of its own but never a Send button (a
+        weekly-limit or other notice with one "Got it") is dismissed and
+        returned as not submittable, like any other dialog that is not an
+        invite.
+
+        Raises ``_DialogNotReady``, carrying ``dialog_text``, when the dialog
+        never showed more than its empty shell (no text beyond a
+        notifications count), or when its last button is a close control:
+        then nothing in it was clicked.
+
         Owns dialog cleanup: the dialog is
         dismissed on every failure path, callers must not dismiss again.
         """
         ready = await self._ready_dialog()
+        page_events = self._stop_page_events()
         if ready is None:
             if await self._modal_index() < 0:
                 return False, False, None, None, None
-            # Present but still changing: nothing in it is safe to click.
+            # Present but never rendered or still changing: nothing in it is
+            # safe to click. A dialog with text of its own is a notice (a
+            # weekly limit, say), which must not read as a dialog to retry;
+            # only the empty shell is "not ready".
+            await self._capture_dialog_not_ready(page_events)
+            snapshot = await self._dialog_snapshot()
             dialog_text = await self._dialog_text()
+            await self._log_dialog_buttons()
             await self._dismiss_dialog()
-            return False, False, None, dialog_text, None
+            if snapshot is not None and snapshot.has_text:
+                logger.info("Invite dialog shows no Send button: %s", snapshot)
+                return False, False, None, dialog_text, None
+            raise _DialogNotReady(
+                "the invite dialog never finished rendering a Send button",
+                dialog_text,
+            )
         dialog = await self._invite_dialog()
         if dialog is None:
             return False, False, None, None, None
         dialog_text = await self._dialog_text()
         logger.info("Invite dialog text: %s", dialog_text)
-        try:
-            logger.debug(
-                "Invite dialog buttons: %s",
-                await self._session.page.evaluate(_DIALOG_BUTTONS_JS),
-            )
-        except Exception:
-            logger.debug("Invite dialog button dump failed", exc_info=True)
+        await self._log_dialog_buttons()
 
         if ready.email_input:
             # LinkedIn asks for the member's email address before it will
@@ -1204,7 +1474,12 @@ class ConnectionActions:
             await self._dismiss_dialog()
             return False, False, None, dialog_text, None
 
-        sent = await self._click_dialog_primary_button()
+        try:
+            sent = await self._click_dialog_primary_button()
+        except _DialogNotReady as exc:
+            logger.info("Invite dialog not submitted: %s", exc.reason)
+            await self._dismiss_dialog()
+            raise _DialogNotReady(exc.reason, dialog_text) from None
         if not sent:
             # Fallback: focus the primary button so a subsequent Enter
             # targets it instead of a focused textarea (where Enter would
@@ -1532,7 +1807,10 @@ class ConnectionActions:
                 profile=page_text,
             )
 
-        if not await self._click_connect():
+        self._start_page_events()
+        clicked = await self._click_connect()
+        if not clicked:
+            self._stop_page_events()
             return _connection_result(
                 url,
                 "connect_unavailable",
@@ -1541,13 +1819,20 @@ class ConnectionActions:
                 profile=page_text,
             )
 
-        (
-            submitted,
-            note_sent,
-            note_limit_message,
-            dialog_text,
-            note_control_missing,
-        ) = await self._submit_invite_dialog(note)
+        not_ready: str | None = None
+        try:
+            (
+                submitted,
+                note_sent,
+                note_limit_message,
+                dialog_text,
+                note_control_missing,
+            ) = await self._submit_invite_dialog(note)
+        except _DialogNotReady as exc:
+            submitted = note_sent = False
+            note_limit_message = note_control_missing = None
+            dialog_text = exc.dialog_text
+            not_ready = exc.reason
         if note_control_missing is not None:
             return _connection_result(
                 url,
@@ -1566,7 +1851,7 @@ class ConnectionActions:
                 note_sent=False,
                 profile=page_text,
             )
-        if not submitted and dialog_text is not None:
+        if not submitted and dialog_text is not None and not_ready is None:
             return _connection_result(
                 url,
                 "connect_unavailable",
@@ -1574,7 +1859,7 @@ class ConnectionActions:
                 f" Dialog text: {dialog_text}",
                 profile=page_text,
             )
-        no_dialog = not submitted
+        no_dialog = not submitted and not_ready is None
         landed = alerts = ""
         if no_dialog:
             # Read before the sent-list navigation leaves the page. Measured
@@ -1599,6 +1884,9 @@ class ConnectionActions:
                 (
                     "Clicked Connect; no invite dialog opened"
                     if no_dialog
+                    else "Clicked Connect; nothing in the invite dialog was"
+                    f" clicked ({not_ready})"
+                    if not_ready is not None
                     else "Submitted the invite dialog"
                 )
                 + " but could not read the sent invitations list to confirm"
@@ -1614,10 +1902,20 @@ class ConnectionActions:
                 + (
                     " LinkedIn sent it on the Connect click without an invite"
                     " dialog, so no note was attached."
-                    if no_dialog and note
+                    if (no_dialog or not_ready is not None) and note
                     else ""
                 ),
                 note_sent=note_sent,
+                profile=page_text,
+            )
+        if not_ready is not None:
+            return _connection_result(
+                url,
+                "dialog_not_ready",
+                f"LinkedIn's invite dialog was not ready to send: {not_ready}."
+                " Nothing in the dialog was clicked, and the sent invitations"
+                " list does not show an invitation."
+                f" Dialog text: {dialog_text}",
                 profile=page_text,
             )
         if no_dialog:
@@ -1628,6 +1926,28 @@ class ConnectionActions:
                 f" (landed on {landed}; selector {_DIALOG_SELECTOR!r}), and the"
                 " invitation does not appear in the sent invitations list."
                 + (f" Page notice: {alerts}" if alerts else ""),
+                profile=page_text,
+            )
+        # The sent list can lag a delivered invite. Only a real Send was
+        # clicked to get here, so a profile that now reads Pending says the
+        # invite may well exist, and calling it not_sent invites a resend.
+        try:
+            await self._read_main_profile(username)
+            pending = (await self._read_action_signals(username)).has_pending_item
+        except Exception:
+            logger.warning(
+                "Could not re-read %s after the sent-list miss", username, exc_info=True
+            )
+            pending = False
+        if pending:
+            return _connection_result(
+                url,
+                "send_unverified",
+                "Submitted the invite dialog and the profile now shows Pending,"
+                " but the sent invitations list does not list the invitation;"
+                " check LinkedIn before retrying."
+                f" Dialog text: {dialog_text}",
+                note_sent=note_sent,
                 profile=page_text,
             )
         return _connection_result(

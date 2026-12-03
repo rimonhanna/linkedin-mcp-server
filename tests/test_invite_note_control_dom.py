@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any, cast
+from unittest.mock import patch
 
 import pytest
 from patchright.async_api import Page, async_playwright
@@ -27,6 +28,7 @@ from patchright.async_api import Page, async_playwright
 from linkedin_mcp_server.scraping.connection_actions import (
     _MODAL_DIALOG_INDEX_JS,
     ConnectionActions,
+    _DialogNotReady,
 )
 from linkedin_mcp_server.scraping.navigation import PageNavigator
 from linkedin_mcp_server.scraping.session import ScrapingSession
@@ -111,6 +113,25 @@ async def _clicks(page) -> list[str]:
 async def _submit(page, html: str, note: str | None):
     await page.set_content(html)
     return await _actions(page)._submit_invite_dialog(note)
+
+
+async def _submit_short(page, html: str, note: str | None):
+    """Submit with a 1.5 s readiness wait, for dialogs that never become ready."""
+    await page.set_content(html)
+    actions = _actions(page)
+    ready = actions._ready_dialog
+
+    async def short_ready():
+        return await ready(timeout=1500)
+
+    with patch.object(actions, "_ready_dialog", short_ready):
+        return await actions._submit_invite_dialog(note)
+
+
+async def _submit_unready(page, html: str, note: str | None) -> _DialogNotReady:
+    with pytest.raises(_DialogNotReady) as raised:
+        await _submit_short(page, html, note)
+    return raised.value
 
 
 _ADD_NOTE_AS = {
@@ -204,13 +225,24 @@ class TestNoteControlRefusal:
         assert await _clicks(dom_page) == []
         assert result[4] is not None and "matched in English only" in result[4]
 
-    @pytest.mark.parametrize("layout", sorted(_MIRRORED))
+    @pytest.mark.parametrize("layout", sorted(set(_MIRRORED) - {"de-link"}))
     async def test_a_mirrored_layout_clicks_nothing(self, dom_page, layout):
         result = await _submit(dom_page, _page(_MIRRORED[layout]), NOTE)
 
         assert await _clicks(dom_page) == []
         assert result[:3] == (False, False, None)
         assert result[4] is not None
+        assert await dom_page.evaluate(_MODAL_DIALOG_INDEX_JS) == -1
+
+    async def test_a_lone_unnamed_button_is_never_ready(self, dom_page):
+        # One text button that is not named as a send, beside a link: no
+        # readable Send, so the dialog is reported as not an invite.
+        result = await _submit_short(dom_page, _page(_MIRRORED["de-link"]), NOTE)
+
+        assert await _clicks(dom_page) == []
+        submitted, note_sent, limit, text, missing = result
+        assert (submitted, note_sent, limit, missing) == (False, False, None, None)
+        assert text is not None and "Ohne Notiz senden" in text
         assert await dom_page.evaluate(_MODAL_DIALOG_INDEX_JS) == -1
 
     async def test_an_ambiguous_footer_in_another_locale_clicks_nothing(self, dom_page):
@@ -240,10 +272,10 @@ class TestNoteControlRefusal:
             " sendWithout('send-without')\">Ohne Notiz senden</a>"
         )
 
-        result = await _submit(dom_page, _page(footer), NOTE)
+        result = await _submit_short(dom_page, _page(footer), NOTE)
 
         assert await _clicks(dom_page) == []
-        assert result[4] is not None and "not the last control" in result[4]
+        assert result[0] is False
 
     @pytest.mark.parametrize(
         "decoy",
@@ -385,3 +417,112 @@ class TestQuotaProbe:
         assert await _clicks(dom_page) == []
         assert message is None
         assert await dom_page.evaluate(_MODAL_DIALOG_INDEX_JS) == -1
+
+
+class TestDialogReadiness:
+    """The modal mounts as a shell before its content arrives.
+
+    Measured 2026-12-03: straight after the Connect click the centred dialog
+    held only its icon-only close button and a notifications counter. Taken
+    as ready, that close button was clicked as the Send.
+    """
+
+    @staticmethod
+    def _shell_then(footer: str, *, delay_ms: int | None) -> str:
+        # The content waits in a template, so the shell holds no text of it.
+        html = _page(footer).replace(
+            '<div id="content">', '<div id="content"></div><template id="late">'
+        )
+        html = html.replace("</footer></div></dialog>", "</footer></template></dialog>")
+        html = html.replace(
+            "<header>",
+            '<header><span aria-live="polite">0 notifications</span>',
+        )
+        if delay_ms is None:
+            return html
+        return html.replace(
+            "</body>",
+            "<script>setTimeout(() => document.getElementById('content')"
+            ".append(document.getElementById('late').content.cloneNode(true)),"
+            f" {delay_ms});</script></body>",
+        )
+
+    async def test_the_empty_shell_is_never_ready(self, dom_page):
+        await dom_page.set_content(self._shell_then(_SEND_WITHOUT, delay_ms=None))
+
+        assert await _actions(dom_page)._ready_dialog(timeout=1500) is None
+        assert await _clicks(dom_page) == []
+
+    async def test_the_empty_shell_is_dismissed_unclicked(self, dom_page):
+        error = await _submit_unready(
+            dom_page, self._shell_then(_SEND_WITHOUT, delay_ms=None), None
+        )
+
+        assert await _clicks(dom_page) == []
+        assert "never finished rendering" in error.reason
+        assert await dom_page.evaluate(_MODAL_DIALOG_INDEX_JS) == -1
+
+    async def test_a_shell_that_fills_in_sends_without_a_note(self, dom_page, caplog):
+        footer = _ADD_NOTE_AS["link"] + _SEND_WITHOUT
+
+        with caplog.at_level(
+            logging.INFO, logger="linkedin_mcp_server.scraping.connection_actions"
+        ):
+            result = await _submit(
+                dom_page, self._shell_then(footer, delay_ms=1500), None
+            )
+
+        assert await _clicks(dom_page) == ["send-without"]
+        assert result[:3] == (True, False, None)
+        messages = [r.getMessage() for r in caplog.records]
+        assert any(
+            m.startswith("Invite dialog buttons:") and "Send without a note" in m
+            for m in messages
+        )
+        assert any(
+            m.startswith("Clicking invite dialog button:")
+            and "Send without a note" in m
+            for m in messages
+        )
+
+    async def test_a_close_button_last_is_never_clicked_as_the_send(self, dom_page):
+        # Rendered (two text buttons), but the last button is the icon-only
+        # Dismiss: no Send to click, so nothing is.
+        footer = '<button onclick="addNote()">Add a note</button>' + _SEND_WITHOUT
+        html = _page(footer + _DISMISS)
+
+        await dom_page.set_content(html)
+        with pytest.raises(_DialogNotReady, match="no Send button") as raised:
+            await _actions(dom_page)._submit_invite_dialog(None)
+
+        assert await _clicks(dom_page) == []
+        assert raised.value.dialog_text is not None
+        assert await dom_page.evaluate(_MODAL_DIALOG_INDEX_JS) == -1
+
+    async def test_a_weekly_limit_notice_is_unsubmittable_not_unready(self, dom_page):
+        # Text of its own and one "Got it": a notice, never a dialog to retry.
+        html = _page(
+            "<button onclick=\"sendWithout('got-it')\">Got it</button>",
+            body="You've reached the weekly invitation limit",
+        )
+
+        result = await _submit_short(dom_page, html, None)
+
+        assert await _clicks(dom_page) == []
+        submitted, note_sent, limit, text, missing = result
+        assert (submitted, note_sent, limit, missing) == (False, False, None, None)
+        assert text is not None and "weekly invitation limit" in text
+        assert await dom_page.evaluate(_MODAL_DIALOG_INDEX_JS) == -1
+
+    async def test_an_icon_button_labelled_send_is_not_a_close_control(self, dom_page):
+        footer = (
+            '<button onclick="addNote()">Add a note</button>'
+            '<button aria-label="Send without a note"'
+            ' onclick="sendWithout(\'send-icon\')"><svg width="16"'
+            ' height="16"></svg></button>'
+        )
+
+        result = await _submit(dom_page, _page(footer), None)
+
+        assert await _clicks(dom_page) == ["send-icon"]
+        assert result[:3] == (True, False, None)
