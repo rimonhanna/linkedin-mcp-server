@@ -614,8 +614,13 @@ jobs:
   # can be minted for any audience, so the PyPI trusted publisher MUST name
   # the `pypi` environment: a token from this job carries no such claim.
   publish-mcp-registry:
-    needs: [check-version-bump, prepare-release]
-    if: vars.MCP_REGISTRY_ENABLED == 'true'
+    needs: [check-version-bump, prepare-release, docker]
+    if: >-
+      ${{ !cancelled()
+          && vars.MCP_REGISTRY_ENABLED == 'true'
+          && needs.prepare-release.result == 'success'
+          && (needs.docker.result == 'success'
+              || (vars.PUBLISH_DOCKER != 'true' && needs.docker.result == 'skipped')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

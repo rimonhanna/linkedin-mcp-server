@@ -16,7 +16,7 @@ uv tool upgrade linkedin-mcp-server-suite
 # or
 pipx upgrade linkedin-mcp-server-suite
 ```
-`uvx linkedin-mcp-server-suite` picks up the new version on its own.
+uvx keeps using its cached copy; run `uvx linkedin-mcp-server-suite@latest` once to move to this version.
 
 ## 🍺 Update Homebrew Installation
 ```bash
