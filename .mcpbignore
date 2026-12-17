@@ -23,6 +23,8 @@ tests
 AGENTS.md
 CLAUDE.md
 CONTRIBUTING.md
+deploy
+packaging
 docker-compose.yml
 Dockerfile
 RELEASE_NOTES_TEMPLATE.md

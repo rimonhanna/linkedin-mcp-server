@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  <a href="#install">Install</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#tools">Tools</a> ·
   <a href="#configuration">Configuration</a> ·
@@ -45,6 +46,27 @@
 
 Your MCP client talks to the server over stdio or streamable HTTP. The server queues tool calls, applies pacing and write guards, and drives one Chromium on your LinkedIn profile. With several clients open, the optional `--daemon` mode lets one process own the browser and the others proxy to it (see [Multiple sessions and clients](#multiple-sessions-and-clients)).
 
+## Install
+
+The server is published on PyPI as [`linkedin-mcp-server-suite`](https://pypi.org/project/linkedin-mcp-server-suite/). Pick the path that matches your client:
+
+1. **Claude Desktop:** download the `.mcpb` bundle from the [latest release](https://github.com/rimonhanna/linkedin-mcp-server/releases/latest) and click it to install. Needs [uv](https://docs.astral.sh/uv/getting-started/installation/). See [Claude Desktop MCP Bundle](#claude-desktop-mcp-bundle).
+2. **Claude Code:**
+
+   ```bash
+   claude mcp add linkedin -e UV_HTTP_TIMEOUT=300 -- uvx linkedin-mcp-server-suite
+   ```
+
+3. **VS Code and Cursor:**
+
+   [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_Server-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=linkedin&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22linkedin-mcp-server-suite%22%5D%2C%22env%22%3A%7B%22UV_HTTP_TIMEOUT%22%3A%22300%22%7D%7D)
+   [![Install in VS Code Insiders](https://img.shields.io/badge/VS_Code_Insiders-Install_Server-24bfa5?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=linkedin&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22linkedin-mcp-server-suite%22%5D%2C%22env%22%3A%7B%22UV_HTTP_TIMEOUT%22%3A%22300%22%7D%7D&quality=insiders)
+   [<img src="https://cursor.com/deeplink/mcp-install-dark.svg" alt="Install in Cursor">](https://cursor.com/en/install-mcp?name=linkedin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJsaW5rZWRpbi1tY3Atc2VydmVyLXN1aXRlIl0sImVudiI6eyJVVl9IVFRQX1RJTUVPVVQiOiIzMDAifX0%3D)
+
+4. **Homebrew** (macOS on Apple silicon, Linux): `brew install rimonhanna/tap/linkedin-mcp-server-suite`. See [Homebrew](#homebrew).
+5. **uvx, pipx or pip:** `uvx linkedin-mcp-server-suite`, `pipx install linkedin-mcp-server-suite` or `pip install linkedin-mcp-server-suite`. See the [Quickstart](#quickstart) and [Without uv](#without-uv-pipx--pip).
+6. **Codex:** install the [Codex plugin](#codex-plugin).
+
 ## Quickstart
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then add this to your MCP client's config:
@@ -54,7 +76,7 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then add 
   "mcpServers": {
     "linkedin": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/rimonhanna/linkedin-mcp-server", "linkedin-mcp-server-suite"],
+      "args": ["linkedin-mcp-server-suite"],
       "env": { "UV_HTTP_TIMEOUT": "300" }
     }
   }
@@ -64,10 +86,10 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then add 
 Restart the client and call any LinkedIn tool. The first call that needs a session imports one from a signed-in local browser, or opens a login window. The browser is downloaded in the background on first start, so an early call may ask you to retry.
 
 > [!TIP]
-> **Claude Code and other clients that spawn the server often:** install it once instead. `uvx --from git+...` re-resolves the repository on every spawn, which can exceed a client's connect timeout.
+> **Clients that spawn the server often:** you can install it once instead of running it through `uvx`:
 >
 > ```bash
-> uv tool install --from git+https://github.com/rimonhanna/linkedin-mcp-server linkedin-mcp-server-suite
+> uv tool install linkedin-mcp-server-suite
 > ```
 >
 > Then use `"command": "linkedin-mcp-server-suite"` with no `args`, and `uv tool upgrade linkedin-mcp-server-suite` to update.
@@ -77,7 +99,7 @@ Restart the client and call any LinkedIn tool. The first call that needs a sessi
 > `cryptography` 49 and later no longer publish Intel macOS or 32-bit Windows wheels.
 > Docker images remain supported on Linux AMD64 and ARM64.
 
-To sign in explicitly instead of on the first call: `linkedin-mcp-server-suite --login` (or the `uvx --from ...` form). Other install paths: [Claude Desktop bundle](#claude-desktop-mcp-bundle), [Codex plugin](#codex-plugin), [Docker](#docker), [Local development](#local-development).
+To sign in explicitly instead of on the first call: `linkedin-mcp-server-suite --login` (or `uvx linkedin-mcp-server-suite --login`). Other install paths: [Claude Desktop bundle](#claude-desktop-mcp-bundle), [Homebrew](#homebrew), [pipx or pip](#without-uv-pipx--pip), [Codex plugin](#codex-plugin), [Install from source](#install-from-source), [Docker](#docker), [Local development](#local-development).
 
 ### Upgrading from mcp-server-linkedin
 
@@ -85,7 +107,7 @@ The package was renamed, and `uv tool upgrade` does not cross a rename. Reinstal
 
 ```bash
 uv tool uninstall mcp-server-linkedin
-uv tool install --from git+https://github.com/rimonhanna/linkedin-mcp-server linkedin-mcp-server-suite
+uv tool install linkedin-mcp-server-suite
 ```
 
 Then change `"command"` in each MCP client config to `linkedin-mcp-server-suite`. Your session and state carry over: they live in `~/.linkedin-mcp/` and `~/.mcp-server-linkedin/` (`~/.mcp-server-linkedin-v2/` on Windows), which the new package keeps using.
@@ -953,9 +975,9 @@ Take a dedicated static ISP address and keep it. From a residential pool, use a 
 
 ### Claude Desktop MCP Bundle
 
-**Prerequisites:** [Claude Desktop](https://claude.ai/download).
+**Prerequisites:** [Claude Desktop](https://claude.ai/download) and [uv](https://docs.astral.sh/uv/getting-started/installation/): the bundle runs the server with `uv run`.
 
-1. Download the latest `.mcpb` artifact from [releases](https://github.com/rimonhanna/linkedin-mcp-server/releases/latest)
+1. Download `linkedin-mcp-server-vX.Y.Z.mcpb` from the [latest release](https://github.com/rimonhanna/linkedin-mcp-server/releases/latest)
 2. Click the downloaded `.mcpb` file to install it into Claude Desktop
 3. Call any LinkedIn tool
 
@@ -970,6 +992,57 @@ On startup, the bundle starts preparing the shared Patchright Chromium browser c
 
 </details>
 
+### Homebrew
+
+macOS on Apple silicon and Linux (x86_64, arm64). Intel Macs are not supported, for the `cryptography` reason above.
+
+```bash
+brew install rimonhanna/tap/linkedin-mcp-server-suite
+brew upgrade linkedin-mcp-server-suite   # later, to update
+```
+
+Claude Desktop does not inherit your shell's `PATH`, so give it the absolute path: `"command": "/opt/homebrew/bin/linkedin-mcp-server-suite"` (whatever `echo $(brew --prefix)/bin/linkedin-mcp-server-suite` prints). The Patchright Chromium browser still downloads on first start into `~/.linkedin-mcp/patchright-browsers`, outside Homebrew.
+
+### Without uv (pipx / pip)
+
+Python 3.12.4 to 3.14:
+
+```bash
+pipx install linkedin-mcp-server-suite
+pipx upgrade linkedin-mcp-server-suite   # later, to update
+```
+
+or into a virtual environment of your own:
+
+```bash
+python3 -m venv ~/.venvs/linkedin-mcp
+~/.venvs/linkedin-mcp/bin/pip install linkedin-mcp-server-suite
+```
+
+Then use the installed `linkedin-mcp-server-suite` executable (by absolute path where the client does not share your `PATH`) as `"command"`, with no `args`. Local installs need ARM64 on macOS and 64-bit Windows: `cryptography` 49 and later publish no Intel macOS or 32-bit Windows wheels.
+
+### Install from source
+
+To run the latest `main` before it is released:
+
+```json
+{
+  "mcpServers": {
+    "linkedin": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/rimonhanna/linkedin-mcp-server", "linkedin-mcp-server-suite"],
+      "env": { "UV_HTTP_TIMEOUT": "300" }
+    }
+  }
+}
+```
+
+`uvx --from git+...` re-resolves the repository on every spawn, which can exceed a client's connect timeout. For clients that spawn the server often, install it once instead:
+
+```bash
+uv tool install --from git+https://github.com/rimonhanna/linkedin-mcp-server linkedin-mcp-server-suite
+```
+
 ### Codex plugin
 
 This repository includes an opt-in Codex plugin that bundles the MCP server and
@@ -981,7 +1054,7 @@ codex plugin marketplace add rimonhanna/linkedin-mcp-server
 codex plugin add linkedin-mcp-server@linkedin-mcp-server
 ```
 
-The plugin pins the MCP package (`linkedin-mcp-server-suite`) to the same version as the plugin release and launches it through `uvx`, so it needs that version on PyPI; the real package isn't on PyPI yet (the name is reserved by a placeholder), so until it is, use the [Quickstart](#quickstart) config instead. It
+The plugin pins the MCP package (`linkedin-mcp-server-suite`) to the same version as the plugin release and launches it through `uvx`, so it needs that version on PyPI. It
 does not install by default or override the user's enabled state. The plugin can
 be disabled in Codex settings, and its bundled MCP server can be disabled
 independently in `~/.codex/config.toml`:
@@ -1166,7 +1239,7 @@ The local server uses the same managed-runtime flow as the bundle and `uvx`: it 
 - Ensure you have uv installed: `curl -LsSf https://astral.sh/uv/install.sh | sh`
 - Check uv version: `uv --version` (should be 0.4.0 or higher)
 - On first run, `uvx` downloads all Python dependencies. On slow connections, uv's default 30s HTTP timeout may be too short. The Quickstart config already sets `UV_HTTP_TIMEOUT=300` (seconds) to avoid this.
-- *A client times out connecting*: `uvx --from git+...` re-resolves the repository on every spawn. Use the `uv tool install` form from the [Quickstart](#quickstart).
+- *A client times out connecting*: the first `uvx` run downloads every dependency, and `uvx --from git+...` re-resolves the repository on every spawn. Use the `uv tool install linkedin-mcp-server-suite` form from the [Quickstart](#quickstart).
 - *Windows, `DLL load failed while importing _greenlet`*: move to greenlet 3.5.5 or newer, whose published Windows wheels carry the C++ runtime inside the extension again. A fresh `uvx` run resolves that on its own; an environment that pins its dependencies needs `uv lock --upgrade-package greenlet`. Only greenlet 3.3.1 through 3.5.4 need `MSVCP140.dll`, which neither the python.org installer nor the `uv`-managed builds carry, and a greenlet built from source can need it at any version. Where the version cannot be moved, the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) supplies that DLL. Reported as [greenlet#525](https://github.com/python-greenlet/greenlet/issues/525), fixed in [greenlet#526](https://github.com/python-greenlet/greenlet/pull/526).
 - *Windows, browser setup reports an AppContainer or other permission grant under `AppData`*: the installer retries in a private directory under your home, with the same ownership and permission checks. If both locations are refused, create a dedicated directory outside the shared ancestry and set `INSTALLER_TEMP_DIR` or `--installer-temp-dir PATH` in the MCP server configuration. The configured directory must already exist and pass those checks; it is used without fallback. Keep existing AppContainer and shared-folder permissions intact.
 - *Python/Patchright (local development)*: check `python --version` (3.12.4+), reinstall the browser with `uv run patchright install chromium`, or reinstall dependencies with `uv sync --reinstall`.
