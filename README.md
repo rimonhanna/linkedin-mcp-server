@@ -50,6 +50,9 @@ Your MCP client talks to the server over stdio or streamable HTTP. The server qu
 
 The server is published on PyPI as [`linkedin-mcp-server-suite`](https://pypi.org/project/linkedin-mcp-server-suite/). Pick the path that matches your client:
 
+> [!NOTE]
+> The server runs on your own computer, so it needs a desktop app: Claude Desktop, Claude Code, Codex, VS Code, Cursor or another local MCP client. It does not work in the Claude web app at claude.ai or in the mobile apps, which cannot start a program on your machine.
+
 1. **Claude Desktop:** download the `.mcpb` bundle from the [latest release](https://github.com/rimonhanna/linkedin-mcp-server/releases/latest) and click it to install. Needs [uv](https://docs.astral.sh/uv/getting-started/installation/). See [Claude Desktop MCP Bundle](#claude-desktop-mcp-bundle).
 2. **Claude Code:**
 
