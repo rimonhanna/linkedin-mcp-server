@@ -25,7 +25,7 @@
 
 **61 LinkedIn tools for any MCP client (profiles, jobs, messaging, Sales Navigator, Campaign Manager and paced bulk enrichment), driven through your own logged-in browser, with no API keys.**
 
-> **Are you an AI agent?** Read the [Tools](#tools) table for what each tool does and [AGENTS.md](AGENTS.md) for the repository's working rules. Tools that write as the user (messages, invitations, ad-account and list changes) take `confirm_send` and default to a dry run: show the user the planned change and confirm only what they approved. If a tool reports a rate limit or cooldown, stop and tell the user rather than retrying.
+> **Are you an AI agent?** Read the [Tools](#tools) table for what each tool does and [AGENTS.md](AGENTS.md) for the repository's working rules. Tools that write as the user (messages, invitations, ad-account and list changes) mostly take a required `confirm_send` with no default: call with it false to preview, show the user the planned change, and confirm only what they approved. `withdraw_invitations` uses `dry_run` (default true) instead, and `connect_with_person` has no preview at all: it sends on call, so get the user's approval before calling it. If a tool reports a rate limit or cooldown, stop and tell the user rather than retrying.
 
 > **Disclaimer:** An independent project, not affiliated with, endorsed by or sponsored by LinkedIn Corporation or Microsoft. "LinkedIn" is a registered trademark of LinkedIn Corporation, used here only to identify the service this software works with.
 
@@ -35,7 +35,7 @@
 - **Local.** It runs on your machine; the session stays in `~/.linkedin-mcp/`.
 - **Beyond classic LinkedIn.** Sales Navigator search, lists and inbox; Campaign Manager reads and guarded writes; company-page follow invites; resumable enrichment jobs with a local company cache.
 - **Paced to protect your account.** Randomized gaps between calls, rolling per-kind caps, an hourly cap, working hours and an account-wide cooldown when LinkedIn pushes back. See [Pacing limits](#pacing-limits).
-- **Writes are guarded.** Every write has a dry run, and the browser lets through only the exact request that was planned.
+- **Writes are guarded.** Nearly every write can be previewed first (`connect_with_person` is the exception), and the browser lets through only the exact request that was planned.
 
 ## How it works
 
@@ -79,9 +79,20 @@ Restart the client and call any LinkedIn tool. The first call that needs a sessi
 
 To sign in explicitly instead of on the first call: `linkedin-mcp-server-suite --login` (or the `uvx --from ...` form). Other install paths: [Claude Desktop bundle](#claude-desktop-mcp-bundle), [Codex plugin](#codex-plugin), [Docker](#docker), [Local development](#local-development).
 
+### Upgrading from mcp-server-linkedin
+
+The package was renamed, and `uv tool upgrade` does not cross a rename. Reinstall under the new name:
+
+```bash
+uv tool uninstall mcp-server-linkedin
+uv tool install --from git+https://github.com/rimonhanna/linkedin-mcp-server linkedin-mcp-server-suite
+```
+
+Then change `"command"` in each MCP client config to `linkedin-mcp-server-suite`. Your session and state carry over: they live in `~/.linkedin-mcp/` and `~/.mcp-server-linkedin/` (`~/.mcp-server-linkedin-v2/` on Windows), which the new package keeps using.
+
 ## Tools
 
-All 61 tools. Read tools only read; write tools are marked **write** and need `confirm_send` (see [Write safety](#write-safety)). Tools marked **SN** need a Sales Navigator seat. Scraping tools return `{url, sections: {name: raw_text}}`, with optional `references`, `section_errors` and tool-specific keys.
+All 61 tools. Read tools only read; write tools are marked **write** and most need `confirm_send` (see [Write safety](#write-safety) for the exceptions). Tools marked **SN** need a Sales Navigator seat. Scraping tools return `{url, sections: {name: raw_text}}`, with optional `references`, `section_errors` and tool-specific keys.
 
 ### Profiles and companies
 
@@ -217,7 +228,7 @@ unsuccessful registration fails closed on that page.
 
 | Tool | Description |
 |------|-------------|
-| `connect_with_person` | **write** Send a connection request (optional note) or accept an incoming one; also takes a Sales Navigator id or `/in/<id>` URL |
+| `connect_with_person` | **write** Send a connection request (optional note) or accept an incoming one; sends on call, no dry run; also takes a Sales Navigator id or `/in/<id>` URL |
 | `withdraw_invitations` | **write** Withdraw pending sent invitations older than `older_than_days` (default 30); `dry_run` defaults to true |
 | `list_recent_connections` | 1st-degree connections made since a date or in the last `days`, newest first, with `profileId` and `connectedOn` |
 | `list_page_follow_candidates` | For a company page you administer: connections its "Invite to follow" dialog offers, and the page's monthly credits |
@@ -626,7 +637,9 @@ refused outside working hours like invitations and messages.
 
 ## Write safety
 
-- Every tool that acts as you or changes your account (`send_message`, `reply_to_conversation`, `connect_with_person`, `withdraw_invitations`, `invite_to_follow_page`, the Sales Navigator sends and list writes, the Campaign Manager writes) needs explicit confirmation. Call it with `confirm_send` false (or `dry_run` true) first, show the planned change, and confirm only what was approved.
+- `send_message`, `reply_to_conversation`, `invite_to_follow_page`, the Sales Navigator sends, list writes and saved search, and the Campaign Manager writes require `confirm_send`, with no default. Call with `confirm_send` false first to preview, show the planned change, and confirm only what was approved.
+- `withdraw_invitations` takes `dry_run` instead, which defaults to true.
+- `connect_with_person` has no dry run and no confirmation flag: it sends (or accepts) on call. Your MCP client's tool-approval prompt is the only gate, so approve it only for the person you meant.
 - A Sales Navigator InMail that may spend a credit also needs `spend_inmail_credit`.
 - Results carry `retry_safe`. When it is false, something may have left the browser: check LinkedIn before calling again.
 - Writes count against their own rolling caps and are refused outside working hours unless `WORKING_HOURS_DISABLED=1`. See [Pacing limits](#pacing-limits).
@@ -968,7 +981,7 @@ codex plugin marketplace add rimonhanna/linkedin-mcp-server
 codex plugin add linkedin-mcp-server@linkedin-mcp-server
 ```
 
-The plugin pins the MCP package (`linkedin-mcp-server-suite`) to the same version as the plugin release and launches it through `uvx`, so it needs that version on PyPI; until the package is published there, use the [Quickstart](#quickstart) config instead. It
+The plugin pins the MCP package (`linkedin-mcp-server-suite`) to the same version as the plugin release and launches it through `uvx`, so it needs that version on PyPI; the real package isn't on PyPI yet (the name is reserved by a placeholder), so until it is, use the [Quickstart](#quickstart) config instead. It
 does not install by default or override the user's enabled state. The plugin can
 be disabled in Codex settings, and its bundled MCP server can be disabled
 independently in `~/.codex/config.toml`:
@@ -1250,7 +1263,7 @@ Built with [FastMCP](https://gofastmcp.com/) and [Patchright](https://github.com
 
 This project began as a fork of [stickerdaniel/linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) by Daniel Sticker, whose work laid the foundation: the browser-session approach, the profile, company, job and messaging scrapers, and the packaging. Thank you, Daniel.
 
-It has since diverged substantially, with 181 commits on top of the original and 41 of its 61 tools new: Sales Navigator search, lists, saved searches and inbox; Campaign Manager reads and guarded writes; company-page follow invites; resumable enrichment jobs and the company cache; the shared-browser daemon; rate-limit, hourly-cap and account-cooldown pacing; page-scoped write guards with read-back; and browser-identity and profile-safety work. The original copyright and attribution are kept in [NOTICE](NOTICE), as Apache-2.0 requires.
+It has since diverged substantially, with well over a hundred commits on top of the original and 41 of its 61 tools new: Sales Navigator search, lists, saved searches and inbox; Campaign Manager reads and guarded writes; company-page follow invites; resumable enrichment jobs and the company cache; the shared-browser daemon; rate-limit, hourly-cap and account-cooldown pacing; page-scoped write guards with read-back; and browser-identity and profile-safety work. The original copyright and attribution are kept in [NOTICE](NOTICE), as Apache-2.0 requires.
 
 ## License
 
