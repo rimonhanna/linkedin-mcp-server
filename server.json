@@ -1,16 +1,16 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.stickerdaniel/linkedin-mcp-server",
-  "title": "MCP Server for LinkedIn",
+  "name": "io.github.rimonhanna/linkedin-mcp-server",
+  "title": "LinkedIn MCP Server",
   "description": "Access LinkedIn profiles, companies, jobs and messages through your own logged-in browser session.",
   "version": "4.24.2",
   "repository": {
-    "url": "https://github.com/stickerdaniel/linkedin-mcp-server",
+    "url": "https://github.com/rimonhanna/linkedin-mcp-server",
     "source": "github"
   },
   "icons": [
     {
-      "src": "https://raw.githubusercontent.com/stickerdaniel/linkedin-mcp-server/main/assets/icons/icon.png",
+      "src": "https://raw.githubusercontent.com/rimonhanna/linkedin-mcp-server/main/assets/icons/icon.png",
       "mimeType": "image/png",
       "sizes": [
         "512x512"
@@ -20,7 +20,7 @@
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "mcp-server-linkedin",
+      "identifier": "linkedin-mcp-server-suite",
       "version": "4.24.2",
       "transport": {
         "type": "stdio"
@@ -49,7 +49,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "docker.io/stickerdaniel/linkedin-mcp-server:4.24.2",
+      "identifier": "docker.io/rimonhanna/linkedin-mcp-server:4.24.2",
       "transport": {
         "type": "stdio"
       },

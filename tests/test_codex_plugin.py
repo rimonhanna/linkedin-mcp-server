@@ -38,7 +38,7 @@ def _assert_mcp_contract(mcp: dict[str, Any], version: str) -> None:
     server = mcp["mcpServers"]["linkedin"]
     assert server["command"] == "uvx"
     assert server["args"] == [
-        f"mcp-server-linkedin@{version}",
+        f"linkedin-mcp-server-suite@{version}",
         "--transport",
         "stdio",
         "--timeout",
@@ -90,7 +90,7 @@ def test_release_workflow_updates_and_commits_both_plugin_files() -> None:
         "plugins/linkedin-mcp-server/.mcp.json",
     ):
         assert workflow.count(path) >= 3
-    assert 'args[package_args[0]] = f"mcp-server-linkedin@{version}"' in workflow
+    assert 'args[package_args[0]] = f"linkedin-mcp-server-suite@{version}"' in workflow
     assert '"Codex plugin": [plugin["version"]]' in workflow
     assert '"Codex plugin MCP": [' in workflow
 
@@ -115,11 +115,11 @@ def test_skill_keeps_unrelated_work_and_writes_out_of_scope() -> None:
     "mutate",
     [
         lambda doc: doc["mcpServers"]["linkedin"]["args"].__setitem__(
-            0, "mcp-server-linkedin@latest"
+            0, "linkedin-mcp-server-suite@latest"
         ),
         lambda doc: doc["mcpServers"]["linkedin"].__setitem__("enabled", True),
         lambda doc: doc["mcpServers"]["linkedin"]["args"].__setitem__(
-            0, "mcp-server-linkedin@0.0.0"
+            0, "linkedin-mcp-server-suite@0.0.0"
         ),
     ],
 )

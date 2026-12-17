@@ -32,10 +32,14 @@ from linkedin_mcp_server.greenlet_runtime import explain_a_missing_runtime
 explain_a_missing_runtime()
 
 try:
-    __version__ = version("mcp-server-linkedin")
+    __version__ = version("linkedin-mcp-server-suite")
 except PackageNotFoundError:
-    try:
-        # Fallback for environments installed under the pre-rename name
-        __version__ = version("linkedin-scraper-mcp")
-    except PackageNotFoundError:
+    # Fallbacks for environments installed under an earlier distribution name
+    for _legacy_name in ("mcp-server-linkedin", "linkedin-scraper-mcp"):
+        try:
+            __version__ = version(_legacy_name)
+            break
+        except PackageNotFoundError:
+            continue
+    else:
         __version__ = "0.0.0.dev"  # Running from source without install

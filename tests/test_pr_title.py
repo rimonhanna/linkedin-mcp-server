@@ -348,7 +348,7 @@ else:
             "GH_TOKEN": "fixed-test-token",
             "PATH": f"{bin_path}{os.pathsep}{env['PATH']}",
             "PR_NUMBER": "900",
-            "REPO": "stickerdaniel/linkedin-mcp-server",
+            "REPO": "rimonhanna/linkedin-mcp-server",
             "RUNNER_TEMP": str(tmp_path),
         }
     )

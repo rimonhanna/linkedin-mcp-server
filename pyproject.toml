@@ -1,11 +1,11 @@
 [project]
-name = "mcp-server-linkedin"
+name = "linkedin-mcp-server-suite"
 version = "4.33.2"
 description = "MCP server that gives AI assistants like Claude access to LinkedIn profiles, companies, and job postings through the user's own browser session."
 readme = "README.md"
 requires-python = ">=3.12.4,<3.15"
 authors = [
-    { name = "Daniel Sticker", email = "daniel@sticker.name" }
+    { name = "Rimon Hanna" }
 ]
 license = "Apache-2.0"
 # Declared rather than left to setuptools' default globs, which happen to cover
@@ -55,14 +55,14 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/stickerdaniel/linkedin-mcp-server"
-Documentation = "https://github.com/stickerdaniel/linkedin-mcp-server#readme"
-Repository = "https://github.com/stickerdaniel/linkedin-mcp-server"
-Issues = "https://github.com/stickerdaniel/linkedin-mcp-server/issues"
-Changelog = "https://github.com/stickerdaniel/linkedin-mcp-server/releases"
+Homepage = "https://github.com/rimonhanna/linkedin-mcp-server"
+Documentation = "https://github.com/rimonhanna/linkedin-mcp-server#readme"
+Repository = "https://github.com/rimonhanna/linkedin-mcp-server"
+Issues = "https://github.com/rimonhanna/linkedin-mcp-server/issues"
+Changelog = "https://github.com/rimonhanna/linkedin-mcp-server/releases"
 
 [project.scripts]
-mcp-server-linkedin = "linkedin_mcp_server.cli_main:main"
+linkedin-mcp-server-suite = "linkedin_mcp_server.cli_main:main"
 
 [build-system]
 requires = ["setuptools>=77.0.3"]

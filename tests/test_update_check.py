@@ -35,7 +35,7 @@ class TestPendingUpdateNotice:
         assert notice is not None
         assert "4.18.0" in notice
         assert "4.16.1" in notice
-        assert "uvx mcp-server-linkedin@latest" in notice
+        assert "uvx linkedin-mcp-server-suite@latest" in notice
         assert ".mcpb" not in notice
 
     def test_notice_for_docker_targets_the_image(self, monkeypatch):

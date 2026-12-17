@@ -1,6 +1,6 @@
-# MCP Server for LinkedIn
+# LinkedIn MCP Server
 
-A Model Context Protocol (MCP) server that connects AI assistants to LinkedIn. Access profiles, companies, and job postings through a Docker container.
+LinkedIn MCP Server (`linkedin-mcp-server-suite`) is a Model Context Protocol (MCP) server that connects AI assistants to LinkedIn. Access profiles, companies, and job postings through a Docker container. It is derived from [mcp-server-linkedin](https://github.com/stickerdaniel/linkedin-mcp-server) by Daniel Sticker and has since been substantially modified and extended.
 
 > **Disclaimer:** This is an independent, community project. It is not affiliated with, authorized by, endorsed by, or sponsored by LinkedIn Corporation or Microsoft. "LinkedIn" is a registered trademark of LinkedIn Corporation and is used here only descriptively to identify the third-party service this software interoperates with.
 
@@ -45,7 +45,7 @@ mkdir -p ~/.linkedin-mcp
 docker run -it --rm \
   -v ~/.linkedin-mcp:/home/pwuser/.linkedin-mcp \
   -p 127.0.0.1:6080:6080 \
-  stickerdaniel/linkedin-mcp-server:latest \
+  rimonhanna/linkedin-mcp-server:latest \
   --login --login-viewer
 ```
 
@@ -57,13 +57,13 @@ New-Item -ItemType Directory -Force -Path $sessionDir | Out-Null
 docker run -it --rm `
   -v "${sessionDir}:/home/pwuser/.linkedin-mcp" `
   -p 127.0.0.1:6080:6080 `
-  stickerdaniel/linkedin-mcp-server:latest `
+  rimonhanna/linkedin-mcp-server:latest `
   --login --login-viewer
 ```
 
 Open the full URL the command prints (it carries the access token) and sign in. Ctrl+V (Cmd+V on a Mac) pastes plain ASCII text, such as a password from your password manager, into the login browser. The viewer closes itself afterwards; let the command exit on its own so the session is stored completely. It gives up after 30 minutes.
 
-Keep the same host directory mounted at `/home/pwuser/.linkedin-mcp` on every later `docker run`. A session created on the host with `uvx mcp-server-linkedin@latest --login` works too, and the container then rebuilds its own profile from those cookies on each start.
+Keep the same host directory mounted at `/home/pwuser/.linkedin-mcp` on every later `docker run`. A session created on the host with `uvx --from git+https://github.com/rimonhanna/linkedin-mcp-server linkedin-mcp-server-suite --login` works too, and the container then rebuilds its own profile from those cookies on each start.
 
 If an older rootful Docker run left that host directory owned by root, repair it with `sudo chown -R "$(id -u):$(id -g)" ~/.linkedin-mcp`.
 
@@ -74,12 +74,12 @@ If an older rootful Docker run left that host directory owned by root, repair it
 ```json
 {
   "mcpServers": {
-    "mcp-server-linkedin": {
+    "linkedin": {
       "command": "docker",
       "args": [
         "run", "--rm", "-i",
         "-v", "/absolute/path/to/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
-        "stickerdaniel/linkedin-mcp-server:latest"
+        "rimonhanna/linkedin-mcp-server:latest"
       ]
     }
   }
@@ -95,12 +95,12 @@ escape. Replace `Alice` with your username.
 ```json
 {
   "mcpServers": {
-    "mcp-server-linkedin": {
+    "linkedin": {
       "command": "docker",
       "args": [
         "run", "--rm", "-i",
         "-v", "C:/Users/Alice/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
-        "stickerdaniel/linkedin-mcp-server:latest"
+        "rimonhanna/linkedin-mcp-server:latest"
       ]
     }
   }
@@ -183,7 +183,7 @@ Use `$env:USERPROFILE\.linkedin-mcp` when constructing the host path outside JSO
 | `DAEMON_ENABLED` | `false` | The experimental shared-browser daemon is ignored in Docker. |
 | `VIEWPORT` | `1280x720` | Viewport size as WIDTHxHEIGHT. Only applies with `HEADLESS=true`; a headed Docker run uses its real window size. |
 | `CHROME_PATH` | - | Path to Chrome/Chromium executable (rarely needed in Docker) |
-| `PROXY_SERVER` | - | Route browser traffic through a proxy, as `scheme://host:port` (`http`, `https`, `socks4`, `socks5`), or with credentials as `http://user:pass@host:port`. Only the browser is routed, not the MCP transport. Inside a container `127.0.0.1` is the container itself, so a relay on the host is `host.docker.internal` (native Linux Docker also needs `--add-host=host.docker.internal:host-gateway`). A container on your own machine leaves through your address and needs no proxy. One on a cloud host or in another country does: take a dedicated static ISP address, or a sticky session from a residential pool, and create the session through it with `--login --login-viewer`. Details under [Using a proxy](https://github.com/stickerdaniel/linkedin-mcp-server#using-a-proxy). |
+| `PROXY_SERVER` | - | Route browser traffic through a proxy, as `scheme://host:port` (`http`, `https`, `socks4`, `socks5`), or with credentials as `http://user:pass@host:port`. Only the browser is routed, not the MCP transport. Inside a container `127.0.0.1` is the container itself, so a relay on the host is `host.docker.internal` (native Linux Docker also needs `--add-host=host.docker.internal:host-gateway`). A container on your own machine leaves through your address and needs no proxy. One on a cloud host or in another country does: take a dedicated static ISP address, or a sticky session from a residential pool, and create the session through it with `--login --login-viewer`. Details under [Using a proxy](https://github.com/rimonhanna/linkedin-mcp-server#using-a-proxy). |
 | `PROXY_USERNAME` | - | Username for the proxy |
 | `PROXY_PASSWORD` | - | Password for the proxy. Env-only, since command-line arguments are readable by every user on the machine. Chromium cannot authenticate to a SOCKS proxy, so credentials need an `http(s)` endpoint. |
 | `PROXY_BYPASS` | - | Comma-separated hosts to reach directly instead of through the proxy |
@@ -195,14 +195,14 @@ Use `$env:USERPROFILE\.linkedin-mcp` when constructing the host path outside JSO
 ```json
 {
   "mcpServers": {
-    "mcp-server-linkedin": {
+    "linkedin": {
       "command": "docker",
       "args": [
         "run", "-i", "--rm",
         "-v", "/absolute/path/to/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
         "-e", "TIMEOUT=10000",
         "-e", "TOOL_TIMEOUT=300",
-        "stickerdaniel/linkedin-mcp-server"
+        "rimonhanna/linkedin-mcp-server"
       ]
     }
   }
@@ -214,14 +214,14 @@ Use `$env:USERPROFILE\.linkedin-mcp` when constructing the host path outside JSO
 ```json
 {
   "mcpServers": {
-    "mcp-server-linkedin": {
+    "linkedin": {
       "command": "docker",
       "args": [
         "run", "-i", "--rm",
         "-v", "C:/Users/Alice/.linkedin-mcp:/home/pwuser/.linkedin-mcp",
         "-e", "TIMEOUT=10000",
         "-e", "TOOL_TIMEOUT=300",
-        "stickerdaniel/linkedin-mcp-server"
+        "rimonhanna/linkedin-mcp-server"
       ]
     }
   }
@@ -230,5 +230,5 @@ Use `$env:USERPROFILE\.linkedin-mcp` when constructing the host path outside JSO
 
 ## Repository
 
-- **Source**: <https://github.com/stickerdaniel/linkedin-mcp-server>
+- **Source**: <https://github.com/rimonhanna/linkedin-mcp-server>
 - **License**: Apache 2.0
