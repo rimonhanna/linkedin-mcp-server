@@ -330,7 +330,11 @@ jobs:
           PY
           echo "✅ Every versioned file reads $VERSION"
 
+      # The fork's main has no protection and no GH_ADMIN_TOKEN; without the
+      # variable both steps are skipped instead of failing (or, with a token,
+      # creating upstream's protection on a branch that never had it).
       - name: Remove branch protection (temporary)
+        if: vars.MANAGE_BRANCH_PROTECTION == 'true'
         run: |
           gh api repos/${{ github.repository }}/branches/main/protection \
             --method DELETE
@@ -354,7 +358,7 @@ jobs:
           fi
 
       - name: Restore branch protection
-        if: always()
+        if: always() && vars.MANAGE_BRANCH_PROTECTION == 'true'
         env:
           GH_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
           PAYLOAD: >-
@@ -403,6 +407,7 @@ jobs:
 
   docker:
     needs: [check-version-bump, prepare-release]
+    if: vars.PUBLISH_DOCKER == 'true'
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.check-version-bump.outputs.new-version }}
@@ -469,8 +474,15 @@ jobs:
           mv linkedin-mcp-server.mcpb linkedin-mcp-server-v$VERSION.mcpb
 
       - name: Generate release notes
+        env:
+          PUBLISH_DOCKER: ${{ vars.PUBLISH_DOCKER }}
         run: |
           envsubst < RELEASE_NOTES_TEMPLATE.md > RELEASE_NOTES.md
+          if [ "$PUBLISH_DOCKER" != "true" ]; then
+            # No image was pushed for this version; do not tell anyone to pull
+            # it. Relies on the Docker section being the template's last.
+            sed -i '/^## 🐳/,$d' RELEASE_NOTES.md
+          fi
           echo "✅ Generated release notes from template"
 
       # Overwrites for the same reason as the distributions upload: the bun
@@ -490,9 +502,16 @@ jobs:
   # push. Runs no repository code, only the artifact download and the release.
   create-github-release:
     needs: [check-version-bump, docker, build-mcpb]
+    # Docker is optional (vars.PUBLISH_DOCKER): a skipped image must not skip
+    # the release, a failed push still stops it.
+    if: >-
+      ${{ !cancelled()
+          && needs.build-mcpb.result == 'success'
+          && contains(fromJSON('["success","skipped"]'), needs.docker.result) }}
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.check-version-bump.outputs.new-version }}
+      PUBLISH_DOCKER: ${{ vars.PUBLISH_DOCKER }}
     permissions:
       contents: write
     steps:
@@ -518,6 +537,137 @@ jobs:
       - name: Summary
         run: |
           echo "Successfully released v$VERSION!"
-          echo "Docker: rimonhanna/linkedin-mcp-server:$VERSION"
+          if [ "$PUBLISH_DOCKER" = "true" ]; then
+            echo "Docker: rimonhanna/linkedin-mcp-server:$VERSION"
+          fi
           echo "PyPI: https://pypi.org/project/linkedin-mcp-server-suite/$VERSION/"
           echo "GitHub: https://github.com/${{ github.repository }}/releases/tag/v$VERSION"
+
+  # Points the tap at the sdist PyPI now serves. A job here, not a workflow
+  # on `release`, because a release made with GITHUB_TOKEN triggers nothing.
+  # The hash is taken from this run's build artifact and must equal PyPI's
+  # digest, so the formula can only name bytes this run built. (publish-pypi
+  # uses skip-existing, so a re-run against a version already published with
+  # other bytes fails here instead of pointing the tap at the wrong file.)
+  # packaging/homebrew/linkedin-mcp-server-suite.rb seeds the tap's formula.
+  bump-homebrew-tap:
+    needs: [check-version-bump, publish-pypi]
+    if: vars.HOMEBREW_TAP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      VERSION: ${{ needs.check-version-bump.outputs.new-version }}
+      PACKAGE: linkedin-mcp-server-suite
+      TAP_REPO: rimonhanna/homebrew-tap
+      FORMULA: Formula/linkedin-mcp-server-suite.rb
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: python-package-distributions
+          path: dist/
+
+      - name: Update the formula
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          sdists=(dist/*-"$VERSION".tar.gz)
+          [ "${#sdists[@]}" -eq 1 ] || { echo "expected one sdist, found ${#sdists[@]}"; exit 1; }
+          sha=$(sha256sum "${sdists[0]}" | cut -d' ' -f1)
+
+          # PyPI's JSON can lag the upload by a minute or two.
+          for _ in $(seq 1 40); do
+            if json=$(curl -fsS "https://pypi.org/pypi/${PACKAGE}/${VERSION}/json"); then break; fi
+            sleep 15
+          done
+          [ -n "${json:-}" ] || { echo "PyPI never served ${PACKAGE} ${VERSION}"; exit 1; }
+          read -r url pypi_sha < <(jq -r \
+            '.urls[] | select(.packagetype=="sdist") | "\(.url) \(.digests.sha256)"' <<<"$json")
+          [ "$pypi_sha" = "$sha" ] || { echo "PyPI sdist $pypi_sha != built $sha"; exit 1; }
+
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${TAP_REPO}.git" tap
+          # Two-space indent matches the top-level url/sha256 only, never a
+          # bottle block's (four spaces).
+          sed -i -E \
+            -e "s|^  url \"[^\"]*\"|  url \"${url}\"|" \
+            -e "s|^  sha256 \"[^\"]*\"|  sha256 \"${sha}\"|" \
+            "tap/$FORMULA"
+          grep -qxF "  url \"${url}\"" "tap/$FORMULA"
+          grep -qxF "  sha256 \"${sha}\"" "tap/$FORMULA"
+
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet; then echo "formula already at $VERSION"; exit 0; fi
+          git commit -am "${PACKAGE} ${VERSION}"
+          git push origin HEAD
+
+  # Lists the release on registry.modelcontextprotocol.io. Needs the commit
+  # prepare-release wrote, whose server.json carries this version, and runs
+  # after PyPI because the registry proves ownership against the published
+  # description (README.md's mcp-name token).
+  #
+  # This job holds id-token: write and runs a third-party binary. That token
+  # can be minted for any audience, so the PyPI trusted publisher MUST name
+  # the `pypi` environment: a token from this job carries no such claim.
+  publish-mcp-registry:
+    needs: [check-version-bump, prepare-release]
+    if: vars.MCP_REGISTRY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # mcp-publisher login github-oidc
+    env:
+      VERSION: ${{ needs.check-version-bump.outputs.new-version }}
+      MCP_PUBLISHER_VERSION: v1.8.34
+      PUBLISH_DOCKER: ${{ vars.PUBLISH_DOCKER }}
+    steps:
+      - name: Checkout released commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.prepare-release.outputs.release-sha }}
+          persist-credentials: false
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl -fsSL -o "$archive" "$base_url/$archive"
+          curl -fsSL -o "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      # The repository's server.json keeps its OCI entry (the release verify
+      # step and tests/test_server_json.py require it). The registry pulls
+      # every declared image to check its label, so without a pushed image
+      # the entry is dropped here, in this job's throwaway checkout only.
+      - name: Drop the OCI package when no image was pushed
+        if: env.PUBLISH_DOCKER != 'true'
+        run: |
+          set -euo pipefail
+          jq '.packages |= map(select(.registryType != "oci"))' server.json > server.tmp
+          mv server.tmp server.json
+          jq -e --arg v "$VERSION" '.version == $v and ([.packages[].registryType] == ["pypi"])' server.json
+
+      - name: Wait for the PyPI version
+        timeout-minutes: 10
+        run: |
+          until curl -fsS -o /dev/null "https://pypi.org/pypi/linkedin-mcp-server-suite/${VERSION}/json"; do sleep 15; done
+
+      - name: Authenticate to MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server to MCP Registry
+        run: ./mcp-publisher publish

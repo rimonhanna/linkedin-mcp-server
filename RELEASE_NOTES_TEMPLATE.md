@@ -9,6 +9,20 @@ Then click the downloaded file to install in Claude Desktop.
 
 > **Note:** MCP Bundles do not auto-update. You need to download and install the latest `.mcpb` file for each new release.
 
+## 🐍 Update PyPI Installation
+**For users who installed the `linkedin-mcp-server-suite` package:**
+```bash
+uv tool upgrade linkedin-mcp-server-suite
+# or
+pipx upgrade linkedin-mcp-server-suite
+```
+`uvx linkedin-mcp-server-suite` picks up the new version on its own.
+
+## 🍺 Update Homebrew Installation
+```bash
+brew upgrade linkedin-mcp-server-suite
+```
+
 ## 🐳 Update Docker Installation
 **For users with Docker-based MCP client configurations:**
 ```bash
