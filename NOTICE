@@ -1,4 +1,9 @@
-mcp-server-linkedin
-Copyright 2025 Daniel Sticker
+LinkedIn MCP Server (linkedin-mcp-server-suite)
+Copyright 2025-2026 Rimon Hanna
+
+This product is derived from mcp-server-linkedin
+(https://github.com/stickerdaniel/linkedin-mcp-server),
+Copyright 2025 Daniel Sticker, licensed under the Apache License, Version 2.0.
+It has since been substantially modified and extended.
 
 Licensed under the Apache License, Version 2.0.

@@ -31,7 +31,7 @@ from linkedin_mcp_server.session_state import (
     runtime_storage_state_path,
 )
 
-ISSUE_URL = "https://github.com/stickerdaniel/linkedin-mcp-server/issues/new/choose"
+ISSUE_URL = "https://github.com/rimonhanna/linkedin-mcp-server/issues/new/choose"
 ISSUE_TITLE_PREFIX = "[BUG]"
 ISSUE_SEARCH_API = "https://api.github.com/search/issues"
 REPORT_GUIDANCE = (
@@ -373,4 +373,4 @@ def _issue_search_query(payload: dict[str, Any]) -> str:
     else:
         section = payload.get("section_name") or "scrape"
         summary = f'"{section}"'
-    return f"repo:stickerdaniel/linkedin-mcp-server is:issue is:open {summary}"
+    return f"repo:rimonhanna/linkedin-mcp-server is:issue is:open {summary}"

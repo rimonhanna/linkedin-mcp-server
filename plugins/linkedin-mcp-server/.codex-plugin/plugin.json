@@ -3,12 +3,11 @@
   "version": "4.24.2",
   "description": "Research LinkedIn through a local, browser-backed MCP server.",
   "author": {
-    "name": "Daniel Sticker",
-    "email": "daniel@sticker.name",
-    "url": "https://daniel.sticker.name/"
+    "name": "Rimon Hanna",
+    "url": "https://github.com/rimonhanna"
   },
-  "homepage": "https://github.com/stickerdaniel/linkedin-mcp-server",
-  "repository": "https://github.com/stickerdaniel/linkedin-mcp-server",
+  "homepage": "https://github.com/rimonhanna/linkedin-mcp-server",
+  "repository": "https://github.com/rimonhanna/linkedin-mcp-server",
   "license": "Apache-2.0",
   "keywords": [
     "linkedin",
@@ -21,14 +20,14 @@
     "displayName": "LinkedIn MCP",
     "shortDescription": "Research profiles, companies, jobs, posts, and messages.",
     "longDescription": "Use your own LinkedIn browser session to research profiles, companies, jobs, posts, and messages in Codex. Write actions require an explicit request. This is an independent open-source integration and is not affiliated with LinkedIn.",
-    "developerName": "Daniel Sticker",
+    "developerName": "Rimon Hanna",
     "category": "Business & Operations",
     "capabilities": [
       "Interactive",
       "Read",
       "Write"
     ],
-    "websiteURL": "https://github.com/stickerdaniel/linkedin-mcp-server",
+    "websiteURL": "https://github.com/rimonhanna/linkedin-mcp-server",
     "defaultPrompt": [
       "Show my LinkedIn profile.",
       "Research a company on LinkedIn.",

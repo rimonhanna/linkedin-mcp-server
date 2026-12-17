@@ -111,7 +111,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/mcp-server-linkedin/${{ needs.check-version-bump.outputs.new-version }}/
+      url: https://pypi.org/project/linkedin-mcp-server-suite/${{ needs.check-version-bump.outputs.new-version }}/
     permissions:
       id-token: write  # Required for PyPI Trusted Publishing
     steps:
@@ -156,7 +156,7 @@ jobs:
           # Stop at a quote as well as a space. `[^ ]*` swallowed the closing
           # quote of a quoted image reference, which YAML then rejects and this
           # step never notices, because sed reports success either way.
-          sed -i 's|stickerdaniel/linkedin-mcp-server:[^ "'"'"']*|stickerdaniel/linkedin-mcp-server:'$VERSION'|' docker-compose.yml
+          sed -i 's|rimonhanna/linkedin-mcp-server:[^ "'"'"']*|rimonhanna/linkedin-mcp-server:'$VERSION'|' docker-compose.yml
           echo "✅ Updated manifest.json and docker-compose.yml to version $VERSION"
 
       # server.json carries the version in three places, one of them inside an
@@ -216,14 +216,14 @@ jobs:
           package_args = [
               index
               for index, value in enumerate(args)
-              if value.startswith("mcp-server-linkedin@")
+              if value.startswith("linkedin-mcp-server-suite@")
           ]
           if len(package_args) != 1:
               raise SystemExit(
                   "Codex plugin must contain exactly one versioned "
-                  "mcp-server-linkedin package argument"
+                  "linkedin-mcp-server-suite package argument"
               )
-          args[package_args[0]] = f"mcp-server-linkedin@{version}"
+          args[package_args[0]] = f"linkedin-mcp-server-suite@{version}"
 
           manifest_path.write_text(
               json.dumps(plugin, indent=2, ensure_ascii=False) + "\n",
@@ -316,9 +316,9 @@ jobs:
               "docker-compose.yml": [tag(image) for image in images],
               "Codex plugin": [plugin["version"]],
               "Codex plugin MCP": [
-                  value.removeprefix("mcp-server-linkedin@")
+                  value.removeprefix("linkedin-mcp-server-suite@")
                   for value in plugin_mcp["mcpServers"]["linkedin"]["args"]
-                  if value.startswith("mcp-server-linkedin@")
+                  if value.startswith("linkedin-mcp-server-suite@")
               ],
           }
           for site, values in found.items():
@@ -430,8 +430,8 @@ jobs:
           context: .
           push: true
           tags: |
-            stickerdaniel/linkedin-mcp-server:${{ env.VERSION }}
-            stickerdaniel/linkedin-mcp-server:latest
+            rimonhanna/linkedin-mcp-server:${{ env.VERSION }}
+            rimonhanna/linkedin-mcp-server:latest
           platforms: linux/amd64,linux/arm64
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -441,7 +441,7 @@ jobs:
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
-          repository: stickerdaniel/linkedin-mcp-server
+          repository: rimonhanna/linkedin-mcp-server
           readme-filepath: docs/docker-hub.md
 
   build-mcpb:
@@ -518,6 +518,6 @@ jobs:
       - name: Summary
         run: |
           echo "Successfully released v$VERSION!"
-          echo "Docker: stickerdaniel/linkedin-mcp-server:$VERSION"
-          echo "PyPI: https://pypi.org/project/mcp-server-linkedin/$VERSION/"
+          echo "Docker: rimonhanna/linkedin-mcp-server:$VERSION"
+          echo "PyPI: https://pypi.org/project/linkedin-mcp-server-suite/$VERSION/"
           echo "GitHub: https://github.com/${{ github.repository }}/releases/tag/v$VERSION"

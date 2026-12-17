@@ -56,7 +56,7 @@ _DOCKERFILE = _REPO_ROOT / "Dockerfile"
 
 # The GitHub namespace the registry grants after a GitHub login. It is derived
 # from the account, not chosen, so a name outside it cannot be published at all.
-_NAMESPACE = "io.github.stickerdaniel"
+_NAMESPACE = "io.github.rimonhanna"
 
 # Characters that may continue a server name, from the schema's own pattern
 # ^[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+$ plus the separating slash.
@@ -320,7 +320,7 @@ def test_no_variable_defaults_to_a_path_only_a_shell_could_read(
 
 def test_oci_identifier_names_the_published_image(server: dict[str, Any]) -> None:
     repository, _, _tag = _package(server, "oci")["identifier"].rpartition(":")
-    assert repository == "docker.io/stickerdaniel/linkedin-mcp-server"
+    assert repository == "docker.io/rimonhanna/linkedin-mcp-server"
 
 
 def test_proxy_settings_match_the_bundle(

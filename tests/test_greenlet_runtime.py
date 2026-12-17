@@ -407,7 +407,7 @@ class TestBothEntryPaths:
         pyproject = tomllib.loads(
             (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text()
         )
-        target = pyproject["project"]["scripts"]["mcp-server-linkedin"]
+        target = pyproject["project"]["scripts"]["linkedin-mcp-server-suite"]
 
         assert target.split(":")[0].startswith("linkedin_mcp_server.")
 
