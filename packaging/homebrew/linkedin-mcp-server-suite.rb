@@ -13,6 +13,11 @@ class LinkedinMcpServerSuite < Formula
     depends_on arch: :arm64
   end
 
+  # watchfiles' prebuilt wheel has an @rpath install name and no header
+  # padding, so Homebrew's rewrite to an absolute opt path cannot fit.
+  # Python loads extension modules by file path; the name is never used.
+  preserve_rpath
+
   def install
     python = formula_opt_bin("python@3.13")/"python3.13"
     system python, "-m", "venv", libexec
