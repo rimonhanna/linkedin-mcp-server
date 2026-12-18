@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import os
 import secrets
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -39,21 +40,37 @@ from linkedin_mcp_server.session_state import auth_root_dir, canonical
 
 logger = logging.getLogger(__name__)
 
-#: Claims that name the signed-in user, in the order they are trusted. ``email``
-#: is an optional claim the app registration has to add; ``preferred_username``
-#: is in every v2 access token and is the UPN for an organisational account.
-EMAIL_CLAIMS: tuple[str, ...] = ("email", "preferred_username", "upn")
+#: Claims that name the signed-in user, in the order they are trusted. Both
+#: carry a name in a domain the tenant has verified: ``upn`` is the sign-in
+#: name (an optional claim to add), ``preferred_username`` is in every v2
+#: access token. A guest's ``upn`` is ``<their address>#EXT#@<tenant>``, which
+#: no allowlist entry matches.
+VERIFIED_NAME_CLAIMS: tuple[str, ...] = ("upn", "preferred_username")
 
 _SIGNING_KEY_FILE = "jwt-signing-key"
 _STORE_DIR = "store"
 
 
 def user_email(claims: dict[str, Any] | None) -> str | None:
-    """The first claim in EMAIL_CLAIMS that holds an address, lower-cased."""
-    for name in EMAIL_CLAIMS:
-        value = (claims or {}).get(name)
+    """The signed-in user's address, lower-cased, from a claim that can be trusted.
+
+    ``email`` is Entra's ``mail`` attribute, which nobody verifies: anyone able
+    to set it, a guest account included, can claim any address. It counts only
+    when ``xms_edov`` says Microsoft verified its domain's owner, and only
+    when neither verified name claim is present.
+    """
+    claims = claims or {}
+    for name in VERIFIED_NAME_CLAIMS:
+        value = claims.get(name)
         if isinstance(value, str) and "@" in value:
             return value.strip().lower()
+    email = claims.get("email")
+    if (
+        isinstance(email, str)
+        and "@" in email
+        and claims.get("xms_edov") in (True, "true", "1")
+    ):
+        return email.strip().lower()
     return None
 
 
@@ -74,16 +91,25 @@ def _generated_signing_key(state_dir: Path) -> bytes:
     would sign every client out and orphan the encrypted store each time.
     """
     path = state_dir / _SIGNING_KEY_FILE
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        material = path.read_text(encoding="utf-8").strip()
-        if not material:
-            raise RuntimeError(f"{path} is empty; delete it to generate a new key")
-    else:
-        material = secrets.token_urlsafe(48)
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(material)
+    if not path.exists():
+        # Written whole to a temporary name, then linked into place: a crash
+        # leaves no empty key file, and link() refuses to replace a key that
+        # a concurrent start wrote first.
+        fd, temporary = tempfile.mkstemp(dir=state_dir, prefix=".jwt-signing-key.")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(secrets.token_urlsafe(48))
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                os.link(temporary, path)
+            except FileExistsError:
+                pass
+        finally:
+            os.unlink(temporary)
+    material = path.read_text(encoding="utf-8").strip()
+    if not material:
+        raise RuntimeError(f"{path} is empty; delete it to generate a new key")
     return derive_jwt_key(
         high_entropy_material=material, salt="linkedin-mcp-oauth-jwt-signing-key"
     )
@@ -168,6 +194,9 @@ def build_oauth_provider(config: AppConfig) -> AllowlistedAzureProvider:
         # advertised to clients and not checked on the token.
         additional_authorize_scopes=["openid", "profile", "email"],
         base_url=server.oauth_base_url,
+        # Without a list any client could register any redirect URI, and a
+        # consent link sent to a listed user would deliver their code to it.
+        allowed_client_redirect_uris=list(server.oauth_allowed_redirect_uris),
         client_storage=_encrypted_store(state_dir, store_key),
         jwt_signing_key=signing_key,
     )

@@ -32,6 +32,7 @@ services:
       - AZURE_REQUIRED_SCOPES
       - OAUTH_BASE_URL
       - OAUTH_ALLOWED_EMAILS
+      - OAUTH_ALLOWED_REDIRECT_URIS
       # Unset = ~/.linkedin-mcp/audit.jsonl and a signing key generated into
       # ~/.linkedin-mcp/oauth/, both in the volume below.
       - AUDIT_LOG_PATH

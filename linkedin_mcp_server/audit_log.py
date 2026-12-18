@@ -91,7 +91,33 @@ def _caller() -> dict[str, Any]:
     return caller
 
 
+def _result_summary(result: ToolResult) -> dict[str, Any]:
+    """What the tool's own answer says happened, beyond having returned.
+
+    A tool that hit a pacing cap, sent nothing, or could not confirm a write
+    still returns normally, with that in ``status`` and ``section_errors``.
+    Without them a capped call and a sent one would read the same here.
+    """
+    content = result.structured_content
+    if not isinstance(content, dict):
+        return {}
+    summary: dict[str, Any] = {}
+    if isinstance(status := content.get("status"), str):
+        summary["result_status"] = status
+    section_errors = content.get("section_errors")
+    if isinstance(section_errors, dict):
+        summary["section_errors"] = {
+            str(name): error.get("error_type") if isinstance(error, dict) else None
+            for name, error in section_errors.items()
+        }
+    return summary
+
+
 def _outcome(exc: BaseException) -> dict[str, Any]:
+    if isinstance(exc, asyncio.CancelledError):
+        # Not "error": the caller gave up, and a write may already have left
+        # the browser before it did.
+        return {"outcome": "cancelled"}
     chain: list[BaseException] = []
     current: BaseException | None = exc
     while current is not None and current not in chain:
@@ -165,6 +191,10 @@ class AuditLogMiddleware(Middleware):
             self._record(entry)
             raise
         entry["outcome"] = "ok"
+        try:
+            entry.update(_result_summary(result))
+        except Exception:
+            logger.exception("Could not summarise the result for the audit log")
         entry["duration_ms"] = round((time.monotonic() - started) * 1000)
         self._record(entry)
         return result

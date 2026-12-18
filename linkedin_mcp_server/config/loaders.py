@@ -207,6 +207,7 @@ class EnvironmentKeys:
     AZURE_REQUIRED_SCOPES = "AZURE_REQUIRED_SCOPES"
     OAUTH_BASE_URL = "OAUTH_BASE_URL"
     OAUTH_ALLOWED_EMAILS = "OAUTH_ALLOWED_EMAILS"
+    OAUTH_ALLOWED_REDIRECT_URIS = "OAUTH_ALLOWED_REDIRECT_URIS"
     OAUTH_JWT_SIGNING_KEY = "OAUTH_JWT_SIGNING_KEY"
     AUDIT_LOG_PATH = "AUDIT_LOG_PATH"
 
@@ -562,6 +563,13 @@ def _load_oauth_from_env(config: AppConfig) -> None:
     if (scopes_env := _env(EnvironmentKeys.AZURE_REQUIRED_SCOPES)) is not None:
         config.server.azure_required_scopes = tuple(
             scope for scope in scopes_env.replace(",", " ").split() if scope
+        )
+
+    # Replaces the default list rather than adding to it, so a deployment can
+    # also narrow it.
+    if (redirects_env := _env(EnvironmentKeys.OAUTH_ALLOWED_REDIRECT_URIS)) is not None:
+        config.server.oauth_allowed_redirect_uris = tuple(
+            uri.strip() for uri in redirects_env.split(",") if uri.strip()
         )
 
     if (emails_env := _env(EnvironmentKeys.OAUTH_ALLOWED_EMAILS)) is not None:

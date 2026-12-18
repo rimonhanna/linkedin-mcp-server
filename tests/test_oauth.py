@@ -9,7 +9,11 @@ from fastmcp.server.auth.providers.azure import AzureProvider
 from key_value.aio.stores.memory import MemoryStore
 
 from linkedin_mcp_server.config.loaders import load_config
-from linkedin_mcp_server.config.schema import ConfigurationError
+from linkedin_mcp_server import oauth
+from linkedin_mcp_server.config.schema import (
+    DEFAULT_OAUTH_REDIRECT_URIS,
+    ConfigurationError,
+)
 from linkedin_mcp_server.oauth import AllowlistedAzureProvider, user_email
 
 _HTTP = ["--transport", "streamable-http"]
@@ -38,8 +42,8 @@ def _upstream_returns(monkeypatch, claims: dict) -> None:
     "claims",
     [
         {"preferred_username": "Alice@Example.COM"},
-        {"email": "alice@example.com", "preferred_username": "other@example.com"},
-        {"upn": "ALICE@example.com"},
+        {"upn": "ALICE@example.com", "preferred_username": "other@example.com"},
+        {"email": "alice@example.com", "xms_edov": True},
     ],
 )
 async def test_a_listed_email_is_admitted_whatever_its_case(monkeypatch, claims):
@@ -49,6 +53,23 @@ async def test_a_listed_email_is_admitted_whatever_its_case(monkeypatch, claims)
 
     assert access is not None
     assert access.claims == claims
+
+
+@pytest.mark.parametrize(
+    "claims",
+    [
+        # A guest who set their mail attribute to a listed address.
+        {"email": "alice@example.com", "upn": "x_evil.com#EXT#@tenant.onmicrosoft.com"},
+        {"email": "alice@example.com", "xms_edov": True, "upn": "mallory@example.com"},
+        # Unverified email and nothing else.
+        {"email": "alice@example.com"},
+        {"email": "alice@example.com", "xms_edov": False},
+    ],
+)
+async def test_an_unverified_email_claim_never_admits(monkeypatch, claims):
+    _upstream_returns(monkeypatch, claims)
+
+    assert await _provider().load_access_token("token") is None
 
 
 async def test_an_unlisted_email_is_refused_and_named(monkeypatch, caplog):
@@ -68,11 +89,9 @@ async def test_a_token_naming_no_email_is_refused(monkeypatch):
     assert await _provider().load_access_token("token") is None
 
 
-def test_the_trusted_claim_comes_first():
-    assert (
-        user_email({"upn": "b@x.com", "email": "a@x.com", "preferred_username": "c"})
-        == "a@x.com"
-    )
+def test_the_tenant_verified_claim_comes_first():
+    claims = {"upn": "b@x.com", "email": "a@x.com", "xms_edov": True}
+    assert user_email(claims) == "b@x.com"
 
 
 def _azure_env(monkeypatch, **overrides: str) -> None:
@@ -152,6 +171,51 @@ def test_a_public_base_url_must_be_https(monkeypatch):
 
     with pytest.raises(ConfigurationError, match="https"):
         load_config(_HTTP)
+
+
+@pytest.mark.parametrize(
+    "tenant", ["common", "organizations", "consumers", "contoso.onmicrosoft.com"]
+)
+def test_a_tenant_that_is_not_a_guid_does_not_start(monkeypatch, tenant):
+    _azure_env(monkeypatch, AZURE_TENANT_ID=tenant)
+
+    with pytest.raises(ConfigurationError, match="GUID"):
+        load_config(_HTTP)
+
+
+def test_redirect_uris_default_to_claude_and_loopback(monkeypatch):
+    _azure_env(monkeypatch)
+
+    assert load_config(_HTTP).server.oauth_allowed_redirect_uris == (
+        DEFAULT_OAUTH_REDIRECT_URIS
+    )
+
+
+def test_redirect_uris_can_be_replaced(monkeypatch):
+    _azure_env(monkeypatch, OAUTH_ALLOWED_REDIRECT_URIS=" https://app.example/cb , ")
+
+    assert load_config(_HTTP).server.oauth_allowed_redirect_uris == (
+        "https://app.example/cb",
+    )
+
+
+def test_an_interrupted_key_write_leaves_no_key_file(tmp_path, monkeypatch):
+    tmp_path = tmp_path / "oauth"
+    tmp_path.mkdir()
+
+    def crash(_n):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(oauth.secrets, "token_urlsafe", crash)
+    with pytest.raises(KeyboardInterrupt):
+        oauth._generated_signing_key(tmp_path)
+
+    assert list(tmp_path.iterdir()) == []
+
+    monkeypatch.undo()
+    first = oauth._generated_signing_key(tmp_path)
+    assert oauth._generated_signing_key(tmp_path) == first
+    assert [p.name for p in tmp_path.iterdir()] == ["jwt-signing-key"]
 
 
 def test_sign_in_never_shares_a_server_with_the_owner_token():

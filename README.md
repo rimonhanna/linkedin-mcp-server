@@ -976,11 +976,11 @@ Take a dedicated static ISP address and keep it. From a residential pool, use a 
 
 ### Sign-in and audit log (shared HTTP server)
 
-A streamable-http server that several people share can require Microsoft (Azure / Entra ID) sign-in and record every tool call. Set `OAUTH_PROVIDER=azure` with `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, `OAUTH_BASE_URL` and `OAUTH_ALLOWED_EMAILS`; the server refuses to start with any of them missing, and on stdio. Only the listed addresses get in, checked on every request, so removing one takes effect on that person's next call.
+A streamable-http server that several people share can require Microsoft (Azure / Entra ID) sign-in and record every tool call. Set `OAUTH_PROVIDER=azure` with `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, `OAUTH_BASE_URL` and `OAUTH_ALLOWED_EMAILS`; the server refuses to start with any of them missing, and on stdio. Only the listed addresses get in, matched against the token's tenant-verified `upn` or `preferred_username` on every request, so removing one takes effect on that person's next call. `AZURE_TENANT_ID` must be the tenant's GUID, and clients may register only the redirect URIs in `OAUTH_ALLOWED_REDIRECT_URIS` (default: loopback for Claude Code and the Claude web/Desktop callback).
 
 - Clients that speak MCP OAuth (Claude web connectors, Claude Desktop, Claude Code) need only the URL; they register and send the user to Microsoft.
 - Client registrations and the signing key live in `~/.linkedin-mcp/oauth/`, next to the session, so a restart keeps everyone signed in. Rotating or clearing the LinkedIn session leaves them alone.
-- Each tool call appends one line to `~/.linkedin-mcp/audit.jsonl` (`AUDIT_LOG_PATH` moves it), naming the caller's email, the tool, its arguments cut at 500 characters, the outcome and the duration. Read it with `jq`, for example `jq -c 'select(.user == "alice@example.com")' ~/.linkedin-mcp/audit.jsonl`.
+- Each tool call appends one line to `~/.linkedin-mcp/audit.jsonl` (`AUDIT_LOG_PATH` moves it), naming the caller's email, the tool, its arguments cut at 500 characters, the outcome (`ok`, `error`, `refused`, `cancelled`) and the duration. A tool that returns normally but was capped or did not send is still `ok`, so the line also copies the result's `result_status` and `section_errors` types. Read it with `jq`, for example `jq -c 'select(.user == "alice@example.com")' ~/.linkedin-mcp/audit.jsonl`.
 
 The Azure app registration, nginx and Docker Compose setup is in [`deploy/server/README.md`](deploy/server/README.md).
 

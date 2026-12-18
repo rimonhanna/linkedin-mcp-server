@@ -36,6 +36,15 @@ def _server(path: Path) -> FastMCP:
         )
         raise ToolError(str(error)) from error
 
+    @mcp.tool
+    async def capped() -> dict:
+        return {
+            "status": "not_sent",
+            "section_errors": {
+                "leads": {"error_type": "limit_exceeded", "error_message": "cap"},
+            },
+        }
+
     return mcp
 
 
@@ -100,6 +109,20 @@ async def test_a_failing_tool_still_gets_an_error_line(tmp_path):
         "error",
         "KeyError",
     )
+
+
+async def test_a_result_that_reports_a_stop_says_so(tmp_path):
+    path = tmp_path / "audit.jsonl"
+
+    async with Client(_server(path)) as client:
+        await client.call_tool("capped", {})
+        await client.call_tool("echo", {"text": "hi"})
+
+    capped, echoed = _lines(path)
+    assert capped["outcome"] == "ok"
+    assert capped["result_status"] == "not_sent"
+    assert capped["section_errors"] == {"leads": "limit_exceeded"}
+    assert "result_status" not in echoed and "section_errors" not in echoed
 
 
 async def test_a_pacing_refusal_is_recorded_as_refused(tmp_path):
@@ -171,5 +194,4 @@ async def test_a_call_cancelled_while_queued_is_recorded(tmp_path):
             await asyncio.sleep(0.05)
 
     (line,) = _lines(path)
-    assert line["outcome"] == "error"
-    assert line["error_type"] == "CancelledError"
+    assert line["outcome"] == "cancelled"

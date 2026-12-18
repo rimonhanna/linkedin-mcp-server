@@ -8,6 +8,7 @@ structure with type-safe configuration objects and default values.
 import ipaddress
 import logging
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -99,10 +100,18 @@ DEFAULT_USER_DATA_DIR: str = "~/.linkedin-mcp/profile"
 
 #: Scope the Azure app registration exposes when AZURE_REQUIRED_SCOPES is unset.
 DEFAULT_AZURE_SCOPE: str = "access_as_user"
-#: The tenant values that admit accounts from any Entra tenant (or personal
-#: accounts). For those, Microsoft does not verify the ``email`` claim and
-#: ``preferred_username`` is mutable, so an allowlist matched on them is weaker.
-MULTI_TENANT_IDS: frozenset[str] = frozenset({"common", "organizations", "consumers"})
+#: Redirect URIs an OAuth client may register when OAUTH_ALLOWED_REDIRECT_URIS
+#: is unset: Claude Code's loopback listener on any port, and the Claude web
+#: and Desktop connector callback on both of its hosts.
+DEFAULT_OAUTH_REDIRECT_URIS: tuple[str, ...] = (
+    "http://localhost:*",
+    "http://127.0.0.1:*",
+    "https://claude.ai/api/mcp/auth_callback",
+    "https://claude.com/api/mcp/auth_callback",
+)
+_TENANT_GUID = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE
+)
 
 
 # Proxy schemes Chromium understands on --proxy-server. The SOCKS ones are
@@ -488,6 +497,7 @@ class ServerConfig:
     oauth_base_url: str | None = None
     # Lower-cased at load. Empty with a provider set is refused, never "anyone".
     oauth_allowed_emails: frozenset[str] = frozenset()
+    oauth_allowed_redirect_uris: tuple[str, ...] = DEFAULT_OAUTH_REDIRECT_URIS
     oauth_jwt_signing_key: str | None = field(default=None, repr=False)
     # Where every tool call is recorded. None records nothing unless a sign-in
     # provider is set, which then records to ``<auth root>/audit.jsonl``. Not
@@ -626,13 +636,21 @@ class AppConfig:
                 "OAUTH_BASE_URL must use https unless it names this machine: "
                 "the sign-in cookies and tokens would cross the network in clear."
             )
-        if server.azure_tenant_id in MULTI_TENANT_IDS:
-            logger.warning(
-                "AZURE_TENANT_ID=%s admits accounts from any tenant. Their "
-                "email and preferred_username claims are not verified by "
-                "Microsoft, so the allowlist is only as strong as those "
-                "claims. Use your tenant's id to admit only its accounts.",
-                server.azure_tenant_id,
+        assert server.azure_tenant_id is not None
+        if not _TENANT_GUID.fullmatch(server.azure_tenant_id.strip()):
+            # AzureProvider checks the token's issuer against this value, and
+            # Entra always issues under the tenant's GUID. A domain, `common`,
+            # `organizations` or `consumers` would start a server that refuses
+            # every sign-in with nothing in the log to say why.
+            raise ConfigurationError(
+                "AZURE_TENANT_ID must be your tenant's GUID (Directory (tenant) "
+                "ID on the app registration's Overview), not a domain or "
+                "common/organizations/consumers."
+            )
+        if not server.oauth_allowed_redirect_uris:
+            raise ConfigurationError(
+                "OAUTH_ALLOWED_REDIRECT_URIS is empty, so no client could "
+                "complete a sign-in. Unset it for the default list."
             )
 
     def _validate_transport_config(self) -> None:

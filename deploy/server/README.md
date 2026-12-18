@@ -31,9 +31,12 @@ Entra admin center > App registrations > New registration:
    Add a scope named `access_as_user`, "Admins and users" may consent.
 4. Manifest: set `"requestedAccessTokenVersion": 2` (in the newer manifest
    editor: `api.requestedAccessTokenVersion`).
-5. Token configuration > Add optional claim > Access token > `email` and
-   `upn`. Without them the allowlist matches `preferred_username`, which for a
-   work account is the sign-in name and usually the address anyway.
+5. Token configuration > Add optional claim > Access token > `upn`. The
+   allowlist matches `upn`, else `preferred_username` (in every v2 token),
+   both names in a domain your tenant verified. It does not trust `email`,
+   which is the unverified `mail` attribute, unless the token also carries
+   `xms_edov: true`; a guest's `upn` (`name_domain#EXT#@tenant`) matches no
+   entry.
 6. From Overview copy the Application (client) ID and Directory (tenant) ID.
 
 ## 3. Configure
@@ -51,10 +54,19 @@ OAUTH_ALLOWED_EMAILS=alice@example.com,bob@example.com
 
 `OAUTH_PROVIDER=azure` is set in the compose file. The server refuses to
 start if any of these is missing. Optional: `AZURE_REQUIRED_SCOPES` (default
-`access_as_user`), `AUDIT_LOG_PATH`, `OAUTH_JWT_SIGNING_KEY`.
+`access_as_user`), `OAUTH_ALLOWED_REDIRECT_URIS`, `AUDIT_LOG_PATH`,
+`OAUTH_JWT_SIGNING_KEY`.
 
-Use your tenant id, not `common` or `organizations`: those admit accounts from
-any tenant, whose email claims Microsoft does not verify.
+`AZURE_TENANT_ID` must be the tenant's GUID; a domain or `common`,
+`organizations`, `consumers` is refused at startup (tokens are checked against
+the issuer the GUID names).
+
+Only these redirect URIs may be registered by a client:
+`http://localhost:*`, `http://127.0.0.1:*` (Claude Code) and
+`https://claude.ai/api/mcp/auth_callback`,
+`https://claude.com/api/mcp/auth_callback` (Claude web and Desktop).
+`OAUTH_ALLOWED_REDIRECT_URIS` (comma-separated, `*` for a port or path
+segment) replaces the list for other clients.
 
 To add or remove a person, edit `OAUTH_ALLOWED_EMAILS` and
 `docker compose up -d`. A removed address is refused on its next request.
@@ -109,18 +121,29 @@ After Microsoft, the server shows its own consent page once per client.
 
 One JSON line per tool call, in the `linkedin-session` volume at
 `/home/pwuser/.linkedin-mcp/audit.jsonl`: `ts` (UTC), `user` (email), `sub`,
-`oid`, `tool`, `arguments` (strings cut at 500 characters), `outcome`
-(`ok`, `error` with `error_type`, or `refused` for the server's own pacing and
-cooldown refusals) and `duration_ms`. Calls cancelled while queued are
-recorded too. Refused sign-ins are not tool calls; they appear in the
-container log as `Refused a signed-in request from <email>`.
+`oid`, `tool`, `arguments` (strings cut at 500 characters), `outcome` and
+`duration_ms`. `outcome` is:
+
+- `ok`: the tool returned. That alone does not mean it did what was asked:
+  a write that was capped, not sent or not confirmed returns normally, so the
+  line copies the result's `result_status` (for example `not_sent`,
+  `save_unverified`, `declaration_required`) and `section_errors` (section to
+  error type, for example `{"leads": "limit_exceeded"}`) when it has them.
+- `error`, with `error_type`: the tool failed.
+- `refused`, with `error_type`: the server's own pacing, cooldown or busy
+  browser refused it before LinkedIn was asked.
+- `cancelled`: the client gave up, including while queued. A write may
+  already have left; check LinkedIn.
+
+Refused sign-ins are not tool calls; they appear in the container log as
+`Refused a signed-in request from <email>`.
 
 ```bash
 # Last 20 calls
 docker compose exec linkedin-mcp tail -n 20 /home/pwuser/.linkedin-mcp/audit.jsonl | jq -c .
 # Who called what today
 docker compose exec linkedin-mcp cat /home/pwuser/.linkedin-mcp/audit.jsonl \
-  | jq -r "select(.ts >= \"$(date -u +%F)\") | [.ts, .user, .tool, .outcome] | @tsv"
+  | jq -r "select(.ts >= \"$(date -u +%F)\") | [.ts, .user, .tool, .outcome, .result_status // \"\"] | @tsv"
 ```
 
 The OAuth state (client registrations, encrypted, and the signing key) is in
