@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import hmac
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, AsyncIterator
 
 from fastmcp import FastMCP
@@ -16,10 +17,11 @@ from fastmcp import FastMCP
 # fastmcp's own AccessToken, not the SDK's: it subclasses it to carry the JWT
 # claims (`fastmcp/server/auth/auth.py:54`), and returning the base class from
 # an override narrows what every caller downstream was promised.
-from fastmcp.server.auth.auth import AccessToken, TokenVerifier
+from fastmcp.server.auth.auth import AccessToken, AuthProvider, TokenVerifier
 from fastmcp.server.lifespan import lifespan
 
 from linkedin_mcp_server import __version__
+from linkedin_mcp_server.audit_log import AuditLogMiddleware, STATIC_TOKEN_CLIENT_ID
 from linkedin_mcp_server.bootstrap import (
     get_runtime_policy,
     initialize_bootstrap,
@@ -155,7 +157,7 @@ class _StaticTokenAuth(TokenVerifier):
             self._expected, hashlib.sha256(token.encode()).digest()
         ):
             return None
-        return AccessToken(token=token, client_id="linkedin-mcp-frontend", scopes=[])
+        return AccessToken(token=token, client_id=STATIC_TOKEN_CLIENT_ID, scopes=[])
 
 
 @lifespan
@@ -223,6 +225,8 @@ def create_mcp_server(
     tool_timeout: float = DEFAULT_TOOL_TIMEOUT_SECONDS,
     role: ServerRole = ServerRole.DIRECT,
     auth_token: str | None = None,
+    oauth: AuthProvider | None = None,
+    audit_log_path: Path | None = None,
     proxy_backend: "DaemonProxyBackend | None" = None,
 ) -> FastMCP:
     """Create and configure the MCP server with all LinkedIn tools.
@@ -241,7 +245,22 @@ def create_mcp_server(
     using it. The two credentials are kept apart on purpose and must not be
     conflated: *auth_token* is what an owner *demands* of callers, while the
     backend's token is what a proxy *presents* to one.
+
+    *oauth* is the sign-in provider of a direct HTTP server shared by people
+    (``oauth.build_oauth_provider``). It and *auth_token* never apply together:
+    the owner's token is for this installation's own frontends, the provider
+    for people, and a server holding both would have to pick one per request.
+
+    *audit_log_path* records every tool call this process runs to that file;
+    None records nothing.
     """
+    if oauth is not None and (auth_token is not None or role is not ServerRole.DIRECT):
+        # Refused rather than resolved by precedence: whichever one lost would
+        # be an authentication the caller believed was in force.
+        raise ValueError(
+            "Sign-in applies to a direct HTTP server only, never alongside the "
+            "daemon owner's token"
+        )
     if auth_token is not None and role is not ServerRole.OWNER:
         # A token on a stdio server protects nothing — there is no port to
         # protect — and passing one is a caller that believes it built the
@@ -282,8 +301,14 @@ def create_mcp_server(
         lifespan=browser_lifespan if role.drives_browser else None,
         mask_error_details=True,
         instructions=_SERVER_INSTRUCTIONS,
-        auth=_StaticTokenAuth(auth_token) if auth_token is not None else None,
+        auth=_StaticTokenAuth(auth_token) if auth_token is not None else oauth,
     )
+    # First, so outermost of everything below: a call that is queued behind
+    # the serializing middleware and cancelled there, or refused by it, still
+    # leaves its line. Only where the tools run; a proxy's calls are recorded
+    # by the owner it forwards them to.
+    if audit_log_path is not None and role.drives_browser:
+        mcp.add_middleware(AuditLogMiddleware(audit_log_path))
     # Added before the serializing middleware below, which makes it the outer one.
     # An inner position would work: `close_browser` does not consult the in-flight
     # count, so quiescence succeeds from there, and the lease reference the inner

@@ -199,6 +199,17 @@ class EnvironmentKeys:
     # Ceilings on the two inline waits; the defaults are already tunable.
     LOGIN_INLINE_WAIT_MAX = limits.LOGIN_INLINE_WAIT_MAX_KEY
     BROWSER_WAIT_MAX = limits.BROWSER_WAIT_MAX_KEY
+    # Sign-in on the HTTP transport, and the record of who called what.
+    OAUTH_PROVIDER = "OAUTH_PROVIDER"
+    AZURE_CLIENT_ID = "AZURE_CLIENT_ID"
+    AZURE_CLIENT_SECRET = "AZURE_CLIENT_SECRET"
+    AZURE_TENANT_ID = "AZURE_TENANT_ID"
+    AZURE_REQUIRED_SCOPES = "AZURE_REQUIRED_SCOPES"
+    OAUTH_BASE_URL = "OAUTH_BASE_URL"
+    OAUTH_ALLOWED_EMAILS = "OAUTH_ALLOWED_EMAILS"
+    OAUTH_ALLOWED_REDIRECT_URIS = "OAUTH_ALLOWED_REDIRECT_URIS"
+    OAUTH_JWT_SIGNING_KEY = "OAUTH_JWT_SIGNING_KEY"
+    AUDIT_LOG_PATH = "AUDIT_LOG_PATH"
 
 
 # What ``manifest.json`` fills from ``user_config``, and the exact string each
@@ -513,7 +524,58 @@ def load_from_env(config: AppConfig) -> AppConfig:
     if (daemon := _env_flag(EnvironmentKeys.DAEMON_ENABLED)) is not None:
         config.server.daemon_enabled = daemon
 
+    _load_oauth_from_env(config)
+
     return config
+
+
+def _load_oauth_from_env(config: AppConfig) -> None:
+    """Read the sign-in and audit settings (validated in AppConfig.validate()).
+
+    Refused rather than ignored, as TRANSPORT is: a misspelt provider would
+    otherwise leave the endpoint open while the operator believes it is not.
+    """
+    if provider_env := _env(EnvironmentKeys.OAUTH_PROVIDER):
+        provider = _normalize_env(provider_env)
+        if provider != "azure":
+            raise ConfigurationError(
+                f"Invalid OAUTH_PROVIDER: '{provider_env}'. Must be 'azure'."
+            )
+        config.server.oauth_provider = "azure"
+
+    for env_key, attribute in (
+        (EnvironmentKeys.AZURE_CLIENT_ID, "azure_client_id"),
+        (EnvironmentKeys.AZURE_TENANT_ID, "azure_tenant_id"),
+        (EnvironmentKeys.OAUTH_BASE_URL, "oauth_base_url"),
+        (EnvironmentKeys.AUDIT_LOG_PATH, "audit_log_path"),
+    ):
+        if (value := _env(env_key)) and (value := value.strip()):
+            setattr(config.server, attribute, value)
+    if config.server.oauth_base_url:
+        config.server.oauth_base_url = config.server.oauth_base_url.rstrip("/")
+
+    # Secrets are taken as given, unstripped, as PROXY_PASSWORD is.
+    if secret := _env(EnvironmentKeys.AZURE_CLIENT_SECRET):
+        config.server.azure_client_secret = secret
+    if signing_key := _env(EnvironmentKeys.OAUTH_JWT_SIGNING_KEY):
+        config.server.oauth_jwt_signing_key = signing_key
+
+    if (scopes_env := _env(EnvironmentKeys.AZURE_REQUIRED_SCOPES)) is not None:
+        config.server.azure_required_scopes = tuple(
+            scope for scope in scopes_env.replace(",", " ").split() if scope
+        )
+
+    # Replaces the default list rather than adding to it, so a deployment can
+    # also narrow it.
+    if (redirects_env := _env(EnvironmentKeys.OAUTH_ALLOWED_REDIRECT_URIS)) is not None:
+        config.server.oauth_allowed_redirect_uris = tuple(
+            uri.strip() for uri in redirects_env.split(",") if uri.strip()
+        )
+
+    if (emails_env := _env(EnvironmentKeys.OAUTH_ALLOWED_EMAILS)) is not None:
+        config.server.oauth_allowed_emails = frozenset(
+            email.strip().lower() for email in emails_env.split(",") if email.strip()
+        )
 
 
 def load_from_args(config: AppConfig, argv: Sequence[str]) -> AppConfig:

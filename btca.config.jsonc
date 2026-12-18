@@ -12,6 +12,13 @@
     },
     {
       "type": "git",
+      "name": "pyKeyValue",
+      "url": "https://github.com/strawgate/py-key-value",
+      "branch": "main",
+      "specialNotes": "py-key-value-aio: the key-value stores and encryption wrapper behind FastMCP's OAuth proxy storage (oauth.py)."
+    },
+    {
+      "type": "git",
       "name": "playwrightPython",
       "url": "https://github.com/microsoft/playwright-python",
       "branch": "main",

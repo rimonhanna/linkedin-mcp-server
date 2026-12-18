@@ -1,0 +1,15 @@
+# Optional local egress. Use: docker compose -f docker-compose.yml -f
+# docker-compose.local-egress.yml up -d (or copy to docker-compose.override.yml).
+# The LinkedIn browser leaves through a machine on your own network (home or office)
+# (Cloudflare tunnel socks-proxy at $EGRESS_HOSTNAME, set in .env; an Access
+# bypass policy admits only this server's IP; ipRules block private ranges). Only the browser
+# uses it; nginx/OAuth keep the server connection.
+services:
+  egress:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["access", "tcp", "--hostname", "${EGRESS_HOSTNAME:?set EGRESS_HOSTNAME in .env}", "--url", "0.0.0.0:1080"]
+  linkedin-mcp:
+    depends_on: [egress]
+    environment:
+      - PROXY_SERVER=socks5://egress:1080

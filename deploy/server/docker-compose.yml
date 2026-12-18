@@ -1,0 +1,44 @@
+# Runs the server over streamable-http, built from this checkout (the fork's
+# tools are not in the upstream Docker Hub image).
+# Usage: see README.md next to this file.
+services:
+  linkedin-mcp:
+    build: ../..
+    image: linkedin-mcp-server:local
+    restart: unless-stopped
+    command: ["--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8000", "--path", "/mcp"]
+    # Loopback only: nginx terminates TLS in front of it. Docker bypasses ufw,
+    # so this prefix is what keeps the plain-HTTP port off the internet.
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - linkedin-session:/home/pwuser/.linkedin-mcp
+    shm_size: 1g
+    environment:
+      - LOG_LEVEL=WARNING
+      - WORKING_HOURS_DISABLED=1
+      # Unset = no proxy (watch-first). If LinkedIn starts challenging the
+      # datacenter IP, put these in a .env here (static ISP or sticky
+      # residential), then redo the login through the proxy (README step 2).
+      - PROXY_SERVER
+      - PROXY_USERNAME
+      - PROXY_PASSWORD
+      # Microsoft sign-in, from .env next to this file (never committed;
+      # see README step 3). The server refuses to start if any is missing.
+      - OAUTH_PROVIDER=azure
+      - AZURE_CLIENT_ID
+      - AZURE_CLIENT_SECRET
+      - AZURE_TENANT_ID
+      - AZURE_REQUIRED_SCOPES
+      - OAUTH_BASE_URL
+      - OAUTH_ALLOWED_EMAILS
+      - OAUTH_ALLOWED_REDIRECT_URIS
+      # Unset = ~/.linkedin-mcp/audit.jsonl and a signing key generated into
+      # ~/.linkedin-mcp/oauth/, both in the volume below.
+      - AUDIT_LOG_PATH
+      - OAUTH_JWT_SIGNING_KEY
+
+volumes:
+  # Named volume inherits pwuser ownership from the image; a bind mount of a
+  # root-owned host dir would not be writable.
+  linkedin-session:
