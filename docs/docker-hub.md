@@ -178,6 +178,14 @@ Use `$env:USERPROFILE\.linkedin-mcp` when constructing the host path outside JSO
 | `HOST` | `127.0.0.1` | HTTP server host (for streamable-http transport) |
 | `PORT` | `8000` | HTTP server port (for streamable-http transport) |
 | `HTTP_PATH` | `/mcp` | HTTP server path (for streamable-http transport) |
+| `OAUTH_PROVIDER` | - | `azure` turns on Microsoft sign-in for streamable-http. The server then refuses to start unless `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, `OAUTH_BASE_URL` and `OAUTH_ALLOWED_EMAILS` are all set. Refused on stdio. Setup: [`deploy/server/README.md`](https://github.com/rimonhanna/linkedin-mcp-server/blob/main/deploy/server/README.md). |
+| `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET` | - | The Entra app registration's client id and secret. |
+| `AZURE_TENANT_ID` | - | Your tenant's id. `common`, `organizations` and `consumers` admit any tenant's accounts, whose email claims Microsoft does not verify. |
+| `AZURE_REQUIRED_SCOPES` | `access_as_user` | Scope names under the app registration's "Expose an API", space- or comma-separated, unprefixed. |
+| `OAUTH_BASE_URL` | - | The public URL clients reach, `https` unless it is loopback. Register `<OAUTH_BASE_URL>/auth/callback` as the app's redirect URI. |
+| `OAUTH_ALLOWED_EMAILS` | - | Comma-separated addresses that may sign in, case-insensitive, matched against the token's `email`, `preferred_username` or `upn` claim on every request. |
+| `OAUTH_JWT_SIGNING_KEY` | generated | Signs the tokens this server issues. Unset, a key is generated once into `~/.linkedin-mcp/oauth/`, next to the encrypted client registrations, so mount that directory to keep clients signed in across restarts. |
+| `AUDIT_LOG_PATH` | `~/.linkedin-mcp/audit.jsonl` with sign-in, else off | Append one JSON line per tool call: `ts`, `user`, `sub`/`oid`, `tool`, `arguments` (strings cut at 500 characters), `outcome` (`ok`, `error` with `error_type`, `refused`) and `duration_ms`. |
 | `SLOW_MO` | `0` | Delay between browser actions in ms (debugging) |
 | `HEADLESS` | `false` | Docker runs full headed Chromium on a virtual display. Set `true` only for Chromium's real headless mode, which identifies itself as `HeadlessChrome`. |
 | `DAEMON_ENABLED` | `false` | The experimental shared-browser daemon is ignored in Docker. |

@@ -974,6 +974,16 @@ Take a dedicated static ISP address and keep it. From a residential pool, use a 
 
 </details>
 
+### Sign-in and audit log (shared HTTP server)
+
+A streamable-http server that several people share can require Microsoft (Azure / Entra ID) sign-in and record every tool call. Set `OAUTH_PROVIDER=azure` with `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, `OAUTH_BASE_URL` and `OAUTH_ALLOWED_EMAILS`; the server refuses to start with any of them missing, and on stdio. Only the listed addresses get in, checked on every request, so removing one takes effect on that person's next call.
+
+- Clients that speak MCP OAuth (Claude web connectors, Claude Desktop, Claude Code) need only the URL; they register and send the user to Microsoft.
+- Client registrations and the signing key live in `~/.linkedin-mcp/oauth/`, next to the session, so a restart keeps everyone signed in. Rotating or clearing the LinkedIn session leaves them alone.
+- Each tool call appends one line to `~/.linkedin-mcp/audit.jsonl` (`AUDIT_LOG_PATH` moves it), naming the caller's email, the tool, its arguments cut at 500 characters, the outcome and the duration. Read it with `jq`, for example `jq -c 'select(.user == "alice@example.com")' ~/.linkedin-mcp/audit.jsonl`.
+
+The Azure app registration, nginx and Docker Compose setup is in [`deploy/server/README.md`](deploy/server/README.md).
+
 ## Other install methods
 
 ### Claude Desktop MCP Bundle

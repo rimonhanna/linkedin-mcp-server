@@ -1,0 +1,145 @@
+# Server deploy (streamable-http behind nginx, Microsoft sign-in)
+
+One LinkedIn session, many people. Calls run one at a time and share the
+account's rate budget, however many clients connect. Everyone signs in with
+Microsoft (Azure / Entra ID), only the addresses in `OAUTH_ALLOWED_EMAILS` get
+in, and every tool call is recorded with who made it.
+
+## 1. Server (any Ubuntu 24.04 VM, 4 GB RAM)
+
+Provider firewall: allow inbound 22, 80, 443 only.
+
+```bash
+apt update && apt install -y docker.io docker-compose-v2 nginx certbot python3-certbot-nginx git jq
+git clone https://github.com/rimonhanna/linkedin-mcp-server.git /opt/linkedin-mcp
+cd /opt/linkedin-mcp/deploy/server
+docker compose build
+```
+
+## 2. Azure app registration
+
+Entra admin center > App registrations > New registration:
+
+1. Name it, choose "Accounts in this organizational directory only" (single
+   tenant), platform **Web**, redirect URI
+   `https://mcp.example.com/auth/callback` (your `OAUTH_BASE_URL` followed
+   by `/auth/callback`).
+2. Certificates & secrets > New client secret. Copy the **value**. It expires:
+   note the date, and when you rotate it only `.env` changes; clients stay
+   signed in because the signing key is not derived from it.
+3. Expose an API > Add (Application ID URI, accept `api://<client id>`) >
+   Add a scope named `access_as_user`, "Admins and users" may consent.
+4. Manifest: set `"requestedAccessTokenVersion": 2` (in the newer manifest
+   editor: `api.requestedAccessTokenVersion`).
+5. Token configuration > Add optional claim > Access token > `email` and
+   `upn`. Without them the allowlist matches `preferred_username`, which for a
+   work account is the sign-in name and usually the address anyway.
+6. From Overview copy the Application (client) ID and Directory (tenant) ID.
+
+## 3. Configure
+
+Next to `docker-compose.yml`, create `.env` (`chmod 600 .env`; it is not
+committed):
+
+```bash
+AZURE_CLIENT_ID=<application id>
+AZURE_CLIENT_SECRET=<secret value>
+AZURE_TENANT_ID=<directory id>
+OAUTH_BASE_URL=https://mcp.example.com
+OAUTH_ALLOWED_EMAILS=alice@example.com,bob@example.com
+```
+
+`OAUTH_PROVIDER=azure` is set in the compose file. The server refuses to
+start if any of these is missing. Optional: `AZURE_REQUIRED_SCOPES` (default
+`access_as_user`), `AUDIT_LOG_PATH`, `OAUTH_JWT_SIGNING_KEY`.
+
+Use your tenant id, not `common` or `organizations`: those admit accounts from
+any tenant, whose email claims Microsoft does not verify.
+
+To add or remove a person, edit `OAUTH_ALLOWED_EMAILS` and
+`docker compose up -d`. A removed address is refused on its next request.
+
+## 4. Log in to LinkedIn on the server's IP
+
+Never copy `~/.linkedin-mcp` from the laptop: a new IP with an old session
+triggers a checkpoint.
+
+```bash
+docker compose run --rm -p 127.0.0.1:6080:6080 linkedin-mcp --login --login-viewer
+```
+
+From your laptop: `ssh -L 6080:127.0.0.1:6080 root@SERVER`, open the URL the
+command printed (it carries the viewer token), sign in. Then:
+
+```bash
+docker compose up -d
+```
+
+## 5. nginx + TLS
+
+Point `mcp.example.com` (an A record) at the server first.
+
+```bash
+cp nginx.conf /etc/nginx/sites-available/linkedin-mcp   # edit the domain
+# certbot needs the cert paths to exist; get the cert before enabling the site:
+certbot certonly --nginx -d mcp.example.com
+ln -s /etc/nginx/sites-available/linkedin-mcp /etc/nginx/sites-enabled/
+nginx -t && systemctl reload nginx
+```
+
+Check: `curl -i https://mcp.example.com/mcp` answers 401 with a
+`WWW-Authenticate` header naming
+`/.well-known/oauth-protected-resource/mcp`, and
+`curl https://mcp.example.com/.well-known/oauth-authorization-server`
+returns JSON.
+
+## 6. Clients
+
+The URL is all any of them needs; each opens a Microsoft sign-in the first
+time.
+
+- Claude Code: `claude mcp add --transport http linkedin https://mcp.example.com/mcp`,
+  then `/mcp` in a session to sign in.
+- Claude web / Desktop: Settings > Connectors > Add custom connector, URL
+  `https://mcp.example.com/mcp`.
+
+After Microsoft, the server shows its own consent page once per client.
+
+## Audit log
+
+One JSON line per tool call, in the `linkedin-session` volume at
+`/home/pwuser/.linkedin-mcp/audit.jsonl`: `ts` (UTC), `user` (email), `sub`,
+`oid`, `tool`, `arguments` (strings cut at 500 characters), `outcome`
+(`ok`, `error` with `error_type`, or `refused` for the server's own pacing and
+cooldown refusals) and `duration_ms`. Calls cancelled while queued are
+recorded too. Refused sign-ins are not tool calls; they appear in the
+container log as `Refused a signed-in request from <email>`.
+
+```bash
+# Last 20 calls
+docker compose exec linkedin-mcp tail -n 20 /home/pwuser/.linkedin-mcp/audit.jsonl | jq -c .
+# Who called what today
+docker compose exec linkedin-mcp cat /home/pwuser/.linkedin-mcp/audit.jsonl \
+  | jq -r "select(.ts >= \"$(date -u +%F)\") | [.ts, .user, .tool, .outcome] | @tsv"
+```
+
+The OAuth state (client registrations, encrypted, and the signing key) is in
+the same volume under `/home/pwuser/.linkedin-mcp/oauth/`, so rebuilds and
+restarts keep everyone signed in. Deleting that directory signs every client
+out.
+
+## Watch the IP (no proxy yet)
+
+Starting without a proxy on a datacenter IP. Signs it isn't holding:
+a captcha/verification request in a tool result, the session ending within
+days, or repeated `account_cooldown`. Then add a proxy: `PROXY_SERVER=...`
+in `.env` next to the compose file, `docker compose stop`, redo step 4, `up -d`.
+
+## Update
+
+```bash
+cd /opt/linkedin-mcp && git pull && cd deploy/server && docker compose up -d --build
+```
+
+The session lives in the `linkedin-session` volume and survives rebuilds.
+If LinkedIn ends the session, repeat step 4 (`docker compose stop` first).

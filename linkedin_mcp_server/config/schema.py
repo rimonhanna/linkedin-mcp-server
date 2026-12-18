@@ -97,6 +97,13 @@ DEFAULT_BROWSER_IDLE_TIMEOUT_SECONDS: float = 600.0
 #: a literal repeated at both ends.
 DEFAULT_USER_DATA_DIR: str = "~/.linkedin-mcp/profile"
 
+#: Scope the Azure app registration exposes when AZURE_REQUIRED_SCOPES is unset.
+DEFAULT_AZURE_SCOPE: str = "access_as_user"
+#: The tenant values that admit accounts from any Entra tenant (or personal
+#: accounts). For those, Microsoft does not verify the ``email`` claim and
+#: ``preferred_username`` is mutable, so an allowlist matched on them is weaker.
+MULTI_TENANT_IDS: frozenset[str] = frozenset({"common", "organizations", "consumers"})
+
 
 # Proxy schemes Chromium understands on --proxy-server. The SOCKS ones are
 # usable without credentials only: the browser cannot answer a SOCKS auth
@@ -468,6 +475,25 @@ class ServerConfig:
     # keep scraping, and until then this stays something you opt into. Only
     # applies to stdio; an explicit HTTP bind is already a single server.
     daemon_enabled: bool = False
+    # Sign-in for the HTTP transport. None leaves the endpoint as it was: no
+    # authentication of its own. Checked in AppConfig._validate_oauth().
+    oauth_provider: Literal["azure"] | None = None
+    azure_client_id: str | None = None
+    azure_client_secret: str | None = field(default=None, repr=False)
+    azure_tenant_id: str | None = None
+    # Scope names under the app registration's "Expose an API", unprefixed.
+    # AzureProvider refuses to start without one: it is what the access token
+    # is checked against.
+    azure_required_scopes: tuple[str, ...] = (DEFAULT_AZURE_SCOPE,)
+    oauth_base_url: str | None = None
+    # Lower-cased at load. Empty with a provider set is refused, never "anyone".
+    oauth_allowed_emails: frozenset[str] = frozenset()
+    oauth_jwt_signing_key: str | None = field(default=None, repr=False)
+    # Where every tool call is recorded. None records nothing unless a sign-in
+    # provider is set, which then records to ``<auth root>/audit.jsonl``. Not
+    # handed to a daemon owner (``daemon_config._SERVER_FIELDS``): the audit
+    # log is for the shared HTTP server, which never elects one.
+    audit_log_path: str | None = None
 
     def validate(self) -> None:
         """Validate server configuration values."""
@@ -521,6 +547,93 @@ class AppConfig:
             self._validate_transport_config()
             self._validate_path_format()
         self._validate_port_range()
+        self._validate_oauth()
+
+    def _validate_oauth(self) -> None:
+        """Refuse a sign-in configuration that would not keep anyone out.
+
+        Every branch fails closed. A provider with no allowlist would admit
+        every account the tenant can sign in, and one on stdio would protect a
+        transport that has no port, while reading as though it did.
+        """
+        server = self.server
+        if server.oauth_provider is None:
+            oauth_only = [
+                name
+                for name in (
+                    "azure_client_id",
+                    "azure_client_secret",
+                    "azure_tenant_id",
+                    "oauth_base_url",
+                    "oauth_jwt_signing_key",
+                )
+                if getattr(server, name)
+            ]
+            if server.oauth_allowed_emails:
+                oauth_only.append("oauth_allowed_emails")
+            if oauth_only:
+                raise ConfigurationError(
+                    f"{', '.join(oauth_only)} set without OAUTH_PROVIDER. Set "
+                    "OAUTH_PROVIDER=azure to turn sign-in on, or unset them."
+                )
+            return
+        # The one-shot modes exit before any transport starts; the Docker login
+        # runs with the same environment as the server it prepares for.
+        one_shot = (
+            server.login
+            or server.status
+            or server.logout
+            or server.import_from_browser is not None
+        )
+        if server.transport != "streamable-http" and not one_shot:
+            raise ConfigurationError(
+                "OAUTH_PROVIDER applies to the streamable-http transport only. "
+                "Start with --transport streamable-http, or unset OAUTH_PROVIDER."
+            )
+        missing = [
+            env
+            for env, value in (
+                ("AZURE_CLIENT_ID", server.azure_client_id),
+                ("AZURE_CLIENT_SECRET", server.azure_client_secret),
+                ("AZURE_TENANT_ID", server.azure_tenant_id),
+                ("OAUTH_BASE_URL", server.oauth_base_url),
+            )
+            if not value
+        ]
+        if not server.oauth_allowed_emails:
+            missing.append("OAUTH_ALLOWED_EMAILS")
+        if not server.azure_required_scopes:
+            missing.append("AZURE_REQUIRED_SCOPES")
+        if missing:
+            raise ConfigurationError(
+                f"OAUTH_PROVIDER=azure needs {', '.join(missing)}. The server "
+                "does not start with sign-in half configured."
+            )
+        assert server.oauth_base_url is not None
+        parsed = urlsplit(server.oauth_base_url)
+        if (
+            parsed.scheme not in ("http", "https")
+            or not parsed.hostname
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ConfigurationError(
+                "OAUTH_BASE_URL must be the server's public URL, for example "
+                "https://mcp.example.com"
+            )
+        if parsed.scheme == "http" and not is_loopback_host(parsed.hostname):
+            raise ConfigurationError(
+                "OAUTH_BASE_URL must use https unless it names this machine: "
+                "the sign-in cookies and tokens would cross the network in clear."
+            )
+        if server.azure_tenant_id in MULTI_TENANT_IDS:
+            logger.warning(
+                "AZURE_TENANT_ID=%s admits accounts from any tenant. Their "
+                "email and preferred_username claims are not verified by "
+                "Microsoft, so the allowlist is only as strong as those "
+                "claims. Use your tenant's id to admit only its accounts.",
+                server.azure_tenant_id,
+            )
 
     def _validate_transport_config(self) -> None:
         """Validate transport configuration is consistent."""

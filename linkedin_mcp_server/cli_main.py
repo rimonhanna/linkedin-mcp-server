@@ -5,7 +5,8 @@ import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn
+from urllib.parse import urlsplit
 
 import inquirer
 
@@ -616,7 +617,10 @@ def main(argv: Sequence[str] | None = None) -> None:
 
             # Create and run the MCP server
             if proxy_backend is None:
-                mcp = create_mcp_server(tool_timeout=config.server.tool_timeout_seconds)
+                mcp = create_mcp_server(
+                    tool_timeout=config.server.tool_timeout_seconds,
+                    **_sign_in_and_audit(config),
+                )
             else:
                 mcp = create_mcp_server(
                     tool_timeout=config.server.tool_timeout_seconds,
@@ -663,6 +667,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     port=config.server.port,
                     path=config.server.path,
                     host_origin_protection=True,
+                    **_sign_in_origins(config),
                 )
             else:
                 mcp.run(transport=transport)
@@ -688,6 +693,41 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     finally:
         teardown_trace_logging(keep_traces=should_keep_traces())
+
+
+def _sign_in_and_audit(config: AppConfig) -> dict[str, Any]:
+    """The sign-in provider and audit log a direct server takes, if any.
+
+    Empty without either, so a server that uses neither is built exactly as
+    before they existed.
+    """
+    extras: dict[str, Any] = {}
+    if config.server.audit_log_path:
+        extras["audit_log_path"] = Path(config.server.audit_log_path).expanduser()
+    if config.server.oauth_provider is not None:
+        from linkedin_mcp_server.oauth import (
+            build_oauth_provider,
+            default_audit_log_path,
+        )
+
+        extras["oauth"] = build_oauth_provider(config)
+        # A server several people sign in to always records who did what;
+        # only the location is configurable.
+        extras.setdefault("audit_log_path", default_audit_log_path(config))
+    return extras
+
+
+def _sign_in_origins(config: AppConfig) -> dict[str, Any]:
+    """Trust the public origin of OAUTH_BASE_URL when sign-in is on.
+
+    The consent form posts from that origin, which a reverse proxy does not
+    rewrite the way it does Host. Exactly that one origin, never a wildcard.
+    """
+    base_url = config.server.oauth_base_url
+    if config.server.oauth_provider is None or not base_url:
+        return {}
+    parsed = urlsplit(base_url)
+    return {"allowed_origins": [f"{parsed.scheme}://{parsed.netloc}"]}
 
 
 def exit_gracefully(exit_code: int = 0) -> None:
