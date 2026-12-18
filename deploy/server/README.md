@@ -166,3 +166,27 @@ cd /opt/linkedin-mcp && git pull && cd deploy/server && docker compose up -d --b
 
 The session lives in the `linkedin-session` volume and survives rebuilds.
 If LinkedIn ends the session, repeat step 4 (`docker compose stop` first).
+
+## Local egress (keep LinkedIn on your own network's address)
+
+LinkedIn distrusts datacenter addresses: a session copied to the VM was
+signed out within minutes, and the captcha on a VM login never loaded. The
+free fix is to send only the browser's traffic out through a machine on your own
+network (home or office; the address need not be static), over a
+Cloudflare Tunnel running there:
+
+1. On that tunnel (dashboard-managed), add a public hostname with
+   service `socks-proxy` and `originRequest.ipRules` that deny private
+   ranges (10/8, 172.16/12, 192.168/16, 100.64/10, 127/8, 169.254/16, ...)
+   and allow `0.0.0.0/0` and `::/0` on ports 80 and 443 only. cloudflared
+   denies every destination when no rule allows it.
+2. Protect that hostname with a Cloudflare Access app whose only policy is
+   `bypass` for this server's static IP, so it is not an open proxy.
+3. Put the hostname in `.env` as `EGRESS_HOSTNAME=egress.example.com` and
+   start with `docker-compose.local-egress.yml` (or copy it to
+   `docker-compose.override.yml`): a `cloudflared access tcp` sidecar and
+   `PROXY_SERVER=socks5://egress:1080` for the server.
+4. Check: `curl --socks5-hostname <sidecar>:1080 https://checkip.amazonaws.com`
+   prints your network's address, and a request to a LAN address fails.
+
+Moving the VM changes its IP: update the Access policy first.
