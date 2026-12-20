@@ -9,6 +9,7 @@ import logging
 from typing import Annotated, Any
 
 from fastmcp import Context, FastMCP
+from fastmcp.apps import AppConfig
 from fastmcp.exceptions import ToolError
 from pydantic import Field
 
@@ -24,6 +25,7 @@ from linkedin_mcp_server.scraping.contracts import (
     rate_limited_section_error,
 )
 from linkedin_mcp_server.tools.person import StrList
+from linkedin_mcp_server.ui import CARD_URI
 from linkedin_mcp_server.scraping.identifiers import (
     company_page_url,
     normalize_company_identifier,
@@ -44,6 +46,7 @@ def register_company_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"company", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def get_company_profile(
         company_name: str,
@@ -188,6 +191,7 @@ def register_company_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"company", "search"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def search_companies(
         ctx: Context,

@@ -100,6 +100,27 @@ async def test_proxy_serves_one_card_and_forwards_the_tool_meta(monkeypatch):
     await _assert_serves_the_card(proxy)
 
 
+@pytest.mark.parametrize(
+    "tool_name",
+    [
+        "get_my_profile",
+        "get_person_profile",
+        "get_company_profile",
+        "search_people",
+        "search_companies",
+        "search_sales_navigator_leads",
+        "search_sales_navigator_accounts",
+        "get_sales_navigator_account_list",
+        "get_sales_navigator_lead_list",
+    ],
+)
+async def test_tool_names_the_card(tool_name):
+    async with Client(create_mcp_server()) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools_mcp()).tools}
+    meta = tools[tool_name].meta or {}
+    assert meta.get("ui", {}).get("resourceUri") == CARD_URI
+
+
 def test_card_is_self_contained():
     html = card_html()
     assert html.lstrip().lower().startswith("<!doctype html>")

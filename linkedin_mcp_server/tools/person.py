@@ -126,6 +126,7 @@ def register_person_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"person", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def get_person_profile(
         linkedin_username: str,
@@ -206,6 +207,7 @@ def register_person_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"person", "search"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def search_people(
         ctx: Context,

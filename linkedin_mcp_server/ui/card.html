@@ -42,6 +42,15 @@
   .more { margin-top: 6px; background: none; border: 1px solid var(--line); color: var(--accent); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
   .warn { color: var(--fg2); font-size: 12px; margin-top: 8px; }
   .empty { color: var(--fg2); }
+  .count { color: var(--fg2); font-size: 12px; margin: 0 0 6px; }
+  .table-wrap { overflow-x: auto; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: none; }
+  th { background: var(--bg2); color: var(--fg2); font-weight: 600; white-space: nowrap; cursor: pointer; user-select: none; }
+  td.num { text-align: right; white-space: nowrap; }
+  td.name { min-width: 9em; }
+  .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 12em; max-width: 26em; }
 </style>
 </head>
 <body>
@@ -119,6 +128,139 @@
     try { return JSON.parse(text.text); } catch (_) { return { text: text.text }; }
   }
 
+  function firstPosition(row) {
+    return Array.isArray(row.currentPositions) && row.currentPositions[0] ? row.currentPositions[0] : {};
+  }
+
+  // One entry per row array a tool can return. `url` gives the name cell's
+  // link; `num` sorts numerically; `clamp` cuts long text to two lines.
+  const TABLES = [
+    { key: "people", noun: ["person", "people"], title: "People", columns: [
+      { label: "Name", get: (r) => r.name, url: (r) => r.url },
+      { label: "Degree", get: (r) => r.degree },
+      { label: "Headline", get: (r) => r.headline, clamp: true },
+      { label: "Location", get: (r) => r.location },
+      { label: "Followers", get: (r) => r.followers, num: true },
+    ] },
+    { key: "companies", noun: ["company", "companies"], title: "Companies", columns: [
+      { label: "Name", get: (r) => r.name, url: (r) => r.url },
+      { label: "Industry", get: (r) => r.industry },
+      { label: "Location", get: (r) => r.location },
+      { label: "Followers", get: (r) => r.followers, num: true },
+      { label: "Tagline", get: (r) => r.tagline, clamp: true },
+    ] },
+    { key: "leads", noun: ["lead", "leads"], title: "Leads", list: "lead_list", columns: [
+      { label: "Name", get: (r) => r.fullName, url: (r) => r.profileUrl },
+      { label: "Title", get: (r) => firstPosition(r).title, clamp: true },
+      { label: "Company", get: (r) => firstPosition(r).companyName },
+      { label: "Location", get: (r) => r.geoRegion },
+      { label: "Degree", get: (r) => r.degree, num: true },
+    ] },
+    { key: "accounts", noun: ["account", "accounts"], title: "Accounts", list: "account_list", columns: [
+      { label: "Name", get: (r) => r.name,
+        url: (r) => r.salesNavigatorUrl || (r.id ? "/sales/company/" + encodeURIComponent(r.id) : null) },
+      { label: "Industry", get: (r) => r.industry },
+      { label: "Employees", get: (r) => r.employeeDisplayCount || r.employeeCountRange || r.employeeCount,
+        sort: (r) => typeof r.employeeCount === "number" ? r.employeeCount : (r.employeeDisplayCount || r.employeeCountRange) },
+      { label: "Description", get: (r) => r.description, clamp: true },
+    ] },
+  ];
+
+  const STOP_REASONS = {
+    time_budget: "stopped early: time limit",
+    max_pages: "stopped at the page limit",
+    limit: "stopped at the requested limit",
+    page_limit: "stopped at the page limit",
+  };
+
+  function blank(v) { return v == null || v === ""; }
+
+  function compare(a, b) {
+    if (blank(a) && blank(b)) return 0;
+    if (blank(a)) return 1;
+    if (blank(b)) return -1;
+    if (typeof a === "number" && typeof b === "number") return a - b;
+    return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+  }
+
+  function countLine(spec, data, rows) {
+    const parts = [rows.length + " " + spec.noun[rows.length === 1 ? 0 : 1]];
+    const paging = data.paging && typeof data.paging === "object" ? data.paging : {};
+    if (typeof data.result_count === "number") parts[0] += " of about " + data.result_count;
+    else if (typeof paging.total === "number" && paging.total !== rows.length) parts[0] += " of " + paging.total;
+    if (paging.capped && typeof paging.resultCap === "number") parts.push("capped at " + paging.resultCap);
+    else if (paging.more) parts.push("more available");
+    const reason = (data.pagination && data.pagination.reason) || paging.reason;
+    if (STOP_REASONS[reason]) parts.push(STOP_REASONS[reason]);
+    if (data.withheld && typeof data.withheld.count === "number") parts.push(data.withheld.count + " withheld");
+    return parts.join(" · ");
+  }
+
+  function renderTable(spec, rows) {
+    const wrap = el("div", { class: "table-wrap" });
+    const table = el("table");
+    const headRow = el("tr");
+    const body = el("tbody");
+    let sortCol = -1;
+    let ascending = true;
+    const heads = spec.columns.map((col, index) => {
+      const th = el("th", { scope: "col", title: "Sort by " + col.label }, col.label);
+      th.addEventListener("click", () => {
+        ascending = sortCol === index ? !ascending : true;
+        sortCol = index;
+        fill();
+      });
+      headRow.append(th);
+      return th;
+    });
+
+    function cell(col, row) {
+      const value = col.get(row);
+      const text = blank(value) ? "" : String(value);
+      const td = el("td", col.num ? { class: "num" } : {});
+      if (col.url) {
+        td.className = "name";
+        const url = col.url(row);
+        td.append(url ? link(url, text) : el("span", {}, text));
+      } else if (col.clamp && text) {
+        td.append(el("div", { class: "clamp", title: text }, text));
+      } else {
+        td.textContent = text;
+      }
+      return td;
+    }
+
+    function fill() {
+      let ordered = rows;
+      if (sortCol >= 0) {
+        const col = spec.columns[sortCol];
+        const key = col.sort || col.get;
+        // Nulls stay last in both directions.
+        ordered = rows.slice().sort((a, b) => {
+          const ka = key(a), kb = key(b);
+          if (blank(ka) || blank(kb)) return compare(ka, kb);
+          return ascending ? compare(ka, kb) : compare(kb, ka);
+        });
+      }
+      heads.forEach((th, index) => {
+        th.textContent = spec.columns[index].label + (index === sortCol ? (ascending ? " \u25B2" : " \u25BC") : "");
+        th.setAttribute("aria-sort", index === sortCol ? (ascending ? "ascending" : "descending") : "none");
+      });
+      body.replaceChildren(...ordered.map((row) => {
+        const tr = el("tr");
+        for (const col of spec.columns) tr.append(cell(col, row));
+        return tr;
+      }));
+      reportSize();
+    }
+
+    table.append(el("thead"), body);
+    table.firstChild.append(headRow);
+    wrap.append(table);
+    fill();
+    return wrap;
+  }
+
   function render(data) {
     root.replaceChildren();
     if (!data || typeof data !== "object") {
@@ -127,15 +269,30 @@
     }
     const sections = data.sections && typeof data.sections === "object" ? data.sections : {};
     const names = Object.keys(sections);
-    const main = names.includes("main_profile") ? "main_profile" : names[0];
-    const lines = main ? String(sections[main] || "").split("\n").map((l) => l.trim()).filter(Boolean) : [];
-    const title = lines[0] || (data.url ? String(data.url) : "LinkedIn result");
-    root.append(el("h1", {}, title));
-    if (lines[1]) root.append(el("p", { class: "sub" }, lines[1]));
-    if (data.url) {
-      const p = el("p", { class: "sub" });
-      p.append(link(data.url, "Open on LinkedIn"));
-      root.append(p);
+    const spec = TABLES.find((t) => Array.isArray(data[t.key]));
+    const rows = spec ? data[spec.key].filter((r) => r && typeof r === "object") : [];
+    // With a table the rows carry the result; the raw sections stay, folded.
+    const main = rows.length ? null : names.includes("main_profile") ? "main_profile" : names[0];
+    if (spec) {
+      const list = spec.list && data[spec.list] && data[spec.list].name;
+      root.append(el("h1", {}, list ? String(list) : spec.title));
+      root.append(el("p", { class: "count" }, countLine(spec, data, rows)));
+      if (data.url) {
+        const p = el("p", { class: "sub" });
+        p.append(link(data.url, "Open on LinkedIn"));
+        root.append(p);
+      }
+      if (rows.length) root.append(renderTable(spec, rows));
+    } else {
+      const lines = main ? String(sections[main] || "").split("\n").map((l) => l.trim()).filter(Boolean) : [];
+      const title = lines[0] || (data.url ? String(data.url) : "LinkedIn result");
+      root.append(el("h1", {}, title));
+      if (lines[1]) root.append(el("p", { class: "sub" }, lines[1]));
+      if (data.url) {
+        const p = el("p", { class: "sub" });
+        p.append(link(data.url, "Open on LinkedIn"));
+        root.append(p);
+      }
     }
     for (const name of names) {
       const block = el("details");
