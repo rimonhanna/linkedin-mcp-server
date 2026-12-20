@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastmcp import Context, FastMCP
+from fastmcp.apps import AppConfig
 from fastmcp.exceptions import ToolError
 from pydantic import BeforeValidator, Field
 
@@ -37,6 +38,7 @@ from linkedin_mcp_server.scraping.connect_target import connect_target
 from linkedin_mcp_server.scraping.identifiers import normalize_person_identifier
 from linkedin_mcp_server.scraping.invitation_withdrawal import MAX_WITHDRAWALS_LIMIT
 from linkedin_mcp_server.tools.enrichment import DEADLINE_FRACTION
+from linkedin_mcp_server.ui import CARD_URI
 
 logger = logging.getLogger(__name__)
 
@@ -660,6 +662,7 @@ def register_person_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"person", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def get_my_profile(
         ctx: Context,

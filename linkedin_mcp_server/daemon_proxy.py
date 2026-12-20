@@ -900,11 +900,13 @@ class FrontendOwnerRecoveryMiddleware(Middleware):
     an error the user sees.
 
     Reads and renders are left out, and the reason is a fact about this
-    repository rather than about the protocol: no owner here registers a resource
-    or a prompt, so the listings in front of them find nothing and a client
-    cannot reach ``resources/read`` or ``prompts/get`` at all. The day one is
-    registered, ``read_resource_mcp`` and ``get_prompt_mcp`` need the same
-    treatment as the listings, along with ``on_read_resource`` and
+    repository rather than about the protocol: no owner here registers a prompt,
+    and the one resource, the static card in ``linkedin_mcp_server.ui``, is
+    registered by the proxy too, whose local copy answers ``resources/read``
+    ahead of the provider's (pinned in ``tests/test_ui_card.py``). A read
+    therefore never reaches the owner. The day a resource or prompt is served
+    only by the owner, ``read_resource_mcp`` and ``get_prompt_mcp`` need the
+    same treatment as the listings, along with ``on_read_resource`` and
     ``on_get_prompt`` here.
     """
 
