@@ -97,10 +97,10 @@ class ProfilePageReader:
         """
         try:
             raw = await self._session.page.evaluate(PROFILE_FIELDS_JS)
+            return profile_from_snapshot(raw)
         except Exception as exc:
             logger.debug("Profile fields not read: %s", exc)
             return None
-        return profile_from_snapshot(raw)
 
     async def _read_profile_display_name(self) -> str | None:
         """Read the visible profile name from the current person page."""

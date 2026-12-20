@@ -33,20 +33,19 @@ PROFILE_FIELDS_JS = r"""() => {
     const heading = card.querySelector('h2');
     const name = text(heading) || null;
 
-    // The headline is the first paragraph after the name's block that renders
-    // text: a hidden paragraph sits beside it, so innerText, not textContent.
-    let headline = null;
-    if (heading) {
-        for (const p of card.querySelectorAll('p')) {
-            if (heading.contains(p)) continue;
-            if (!(heading.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    // The text column holds the name row, the headline and the location row.
+    // The name row can carry a paragraph of its own (another member's degree
+    // badge), so the headline is the column's first DIRECT paragraph that
+    // renders text; a hidden one sits beside it, so innerText, not
+    // textContent. The location row is the one holding the contact-info link.
+    const firstDirect = parent => {
+        for (const p of parent.querySelectorAll(':scope > p')) {
             const value = text(p);
-            if (value) { headline = value; break; }
+            if (value) return value;
         }
-    }
-
-    // The location shares a row with the contact-info link: the row's first
-    // paragraph. No link, no location (another member's page may have none).
+        return null;
+    };
+    let headline = null;
     let location = null;
     const contact = card.querySelector('a[href*="/overlay/contact-info/"]');
     const contactP = contact && contact.closest('p');
@@ -54,6 +53,21 @@ PROFILE_FIELDS_JS = r"""() => {
     if (row) {
         const first = row.querySelector(':scope > p');
         if (first && first !== contactP) location = text(first) || null;
+        if (row.parentElement) headline = firstDirect(row.parentElement);
+    } else if (heading) {
+        // Without that link the column is the first ancestor of the name with
+        // more than the name row and one paragraph (a badge row has exactly
+        // that). Past the company and school blocks it is not the column.
+        let child = heading;
+        while (child.parentElement && child.parentElement !== card) {
+            const parent = child.parentElement;
+            if (parent.querySelector('div[role][tabindex]')) break;
+            if (parent.children.length > 2) {
+                headline = firstDirect(parent);
+                if (headline) break;
+            }
+            child = parent;
+        }
     }
 
     const linkText = selector => {
@@ -141,14 +155,24 @@ def _path(href: str) -> str | None:
 
 
 def _match(label: str, links: Any) -> str | None:
-    """The path of the first link one of whose lines is ``label``."""
+    """The path of the first link one of whose lines, or ``·`` parts, is ``label``."""
     if not isinstance(links, list):
         return None
     for link in links:
         if not isinstance(link, dict) or not isinstance(link.get("href"), str):
             continue
         lines = link.get("lines")
-        if isinstance(lines, list) and label in lines:
+        if not isinstance(lines, list):
+            continue
+        # An Experience line can join the company to more with " · "
+        # ("Example Corp · Full-time"); the separator carries no words.
+        segments = {
+            part.strip()
+            for line in lines
+            if isinstance(line, str)
+            for part in line.split("·")
+        }
+        if label in segments:
             return _path(link["href"])
     return None
 

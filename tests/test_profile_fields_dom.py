@@ -29,6 +29,16 @@ FIXTURE = (
     Path(__file__).parent / "fixtures" / "profile-topcard" / "own-profile.html"
 ).read_text(encoding="utf-8")
 
+OTHER = (
+    Path(__file__).parent / "fixtures" / "profile-topcard" / "other-profile.html"
+).read_text(encoding="utf-8")
+OTHER_CONTACT_ROW = (
+    '<p><a href="/in/sam-sample/overlay/contact-info/">Contact info</a></p>'
+)
+EXPERIENCE = (
+    '<section><div><a href="/company/77777/"><div><span>Chair</span></div>'
+    "<div><span>Fake Foundation · Full-time</span></div></a></div></section>"
+)
 CONTACT_ROW = '<p><a href="/in/jane-fake/overlay/contact-info/">Contact info</a></p>'
 COMPANY_BLOCK = (
     '<div role="button" tabindex="0"><div><figure aria-hidden="true" '
@@ -70,7 +80,7 @@ async def _read(page: Any, body: str) -> dict[str, Any] | None:
 
     async def handle(route: Any) -> None:
         if route.request.url == PROFILE_URL:
-            await route.fulfill(content_type="text/html", body=html)
+            await route.fulfill(content_type="text/html; charset=utf-8", body=html)
         else:
             await route.abort()
 
@@ -165,3 +175,54 @@ async def test_an_exact_connection_count(dom_page):
 
 async def test_a_page_without_a_top_card_has_no_profile(dom_page):
     assert await _read(dom_page, "<main><h2>Somebody</h2><p>Text</p></main>") is None
+
+
+async def test_another_members_badge_is_not_the_headline(dom_page):
+    assert await _read(dom_page, OTHER) == {
+        "name": "Sam Sample",
+        "headline": "Chair, Fake Foundation. Author of fake books",
+        "location": "Sampleville, Fake State, Fakeland",
+        # The lone block links nowhere and no link on the page repeats it.
+        "current_company": None,
+        "education": None,
+        # Unlinked counts are not classified: that would mean reading words.
+        "followers": None,
+        "connections": None,
+    }
+
+
+async def test_without_contact_info_the_badge_is_still_skipped(dom_page):
+    profile = await _read(dom_page, _without(OTHER, OTHER_CONTACT_ROW))
+
+    assert profile is not None
+    assert profile["headline"] == "Chair, Fake Foundation. Author of fake books"
+    assert profile["location"] is None
+
+
+async def test_a_lone_block_an_experience_line_repeats_is_the_company(dom_page):
+    html = OTHER.replace("</main>", EXPERIENCE + "</main>")
+
+    profile = await _read(dom_page, html)
+
+    assert profile is not None
+    assert profile["current_company"] == {
+        "name": "Fake Foundation",
+        "url": "/company/77777/",
+    }
+    assert profile["education"] is None
+
+
+async def test_a_lone_block_an_education_link_repeats_is_education(dom_page):
+    html = OTHER.replace(
+        "</main>",
+        EXPERIENCE.replace("/company/77777/", "/school/88888/") + "</main>",
+    )
+
+    profile = await _read(dom_page, html)
+
+    assert profile is not None
+    assert profile["current_company"] is None
+    assert profile["education"] == {
+        "name": "Fake Foundation",
+        "url": "/school/88888/",
+    }
