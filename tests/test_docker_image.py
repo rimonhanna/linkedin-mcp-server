@@ -508,7 +508,7 @@ def test_the_built_project_records_the_pinned_backend() -> None:
                 tag,
                 "-c",
                 "cat /app/.venv/lib/python*/site-packages/"
-                "mcp_server_linkedin-*.dist-info/WHEEL",
+                "linkedin_mcp_server_suite-*.dist-info/WHEEL",
             ],
             # fmt: on
             capture_output=True,

@@ -43,6 +43,7 @@ from linkedin_mcp_server.daemon_proxy import (
     _call_being_made,
     create_proxy_provider,
 )
+from linkedin_mcp_server.ui import CARD_URI
 
 
 #: What a client reads once no owner is left to forward to. Written out rather
@@ -1947,11 +1948,11 @@ class TestRecoveringThroughTheWholeProxy:
     ):
         """A client's opening exchange asks for more than tools.
 
-        This role serves none of these, so the answer is an empty list either
-        way. The provider is still asked in order to give it, and with a departed
-        owner and `provider_error_strategy = "raise"` that empty answer becomes
-        an error the user sees. One case per listing, because a hook left off
-        covers only itself.
+        The proxy's own answer here is the result card it serves itself (see
+        `ui`), or an empty list. The owner provider is still asked in order to
+        give it, and with a departed owner and `provider_error_strategy =
+        "raise"` that answer becomes an error the user sees. One case per
+        listing, because a hook left off covers only itself.
         """
         backend, elected, _replacement, elections = _upgraded
         after = self._owner()
@@ -1961,8 +1962,10 @@ class TestRecoveringThroughTheWholeProxy:
         )
 
         async with Client(self._proxy(backend)) as client:
-            assert await getattr(client, listing)() == []
+            listed = await getattr(client, listing)()
 
+        expected = [CARD_URI] if listing == "list_resources" else []
+        assert [str(item.uri) for item in listed] == expected
         assert elections() == 1
 
     @pytest.mark.parametrize(
