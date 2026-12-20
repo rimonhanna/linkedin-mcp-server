@@ -42,6 +42,11 @@
   .more { margin-top: 6px; background: none; border: 1px solid var(--line); color: var(--accent); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
   .warn { color: var(--fg2); font-size: 12px; margin-top: 8px; }
   .empty { color: var(--fg2); }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; }
+  .stat b { font-size: 15px; }
+  .stat span { color: var(--fg2); font-size: 12px; margin-left: 4px; }
+  .aff { margin: 0 0 4px; }
+  .aff span.k { color: var(--fg2); font-size: 12px; margin-right: 6px; }
   .count { color: var(--fg2); font-size: 12px; margin: 0 0 6px; }
   .table-wrap { overflow-x: auto; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 6px; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; }
@@ -270,6 +275,45 @@
     return wrap;
   }
 
+  function renderProfile(profile, url) {
+    const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    root.append(el("h1", {}, str(profile.name) || (url ? String(url) : "LinkedIn profile")));
+    if (str(profile.headline)) root.append(el("p", { class: "sub" }, str(profile.headline)));
+    if (str(profile.location)) root.append(el("p", { class: "sub" }, str(profile.location)));
+    const stats = [];
+    const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+    if (num(profile.followers) != null) stats.push([num(profile.followers).toLocaleString(), "followers"]);
+    const conn = profile.connections;
+    if (conn && num(conn.count) != null) {
+      stats.push([num(conn.count).toLocaleString() + (conn.exact === false ? "+" : ""), "connections"]);
+    }
+    const analytics = profile.analytics && typeof profile.analytics === "object" ? profile.analytics : {};
+    for (const [key, label] of [["profile_views", "profile views"], ["post_impressions", "post impressions"], ["search_appearances", "search appearances"]]) {
+      if (num(analytics[key]) != null) stats.push([num(analytics[key]).toLocaleString(), label]);
+    }
+    if (stats.length) {
+      const row = el("div", { class: "stats" });
+      for (const [value, label] of stats) {
+        const stat = el("div", { class: "stat" });
+        stat.append(el("b", {}, value), el("span", {}, label));
+        row.append(stat);
+      }
+      root.append(row);
+    }
+    for (const [key, label] of [["current_company", "Company"], ["education", "Education"]]) {
+      const item = profile[key];
+      if (!item || !str(item.name)) continue;
+      const p = el("p", { class: "aff" });
+      p.append(el("span", { class: "k" }, label), item.url ? link(item.url, str(item.name)) : el("span", {}, str(item.name)));
+      root.append(p);
+    }
+    if (url) {
+      const p = el("p", { class: "sub" });
+      p.append(link(url, "Open on LinkedIn"));
+      root.append(p);
+    }
+  }
+
   function render(data) {
     root.replaceChildren();
     if (!data || typeof data !== "object") {
@@ -280,9 +324,14 @@
     const names = Object.keys(sections);
     const spec = TABLES.find((t) => Array.isArray(data[t.key]));
     const rows = spec ? data[spec.key].filter((r) => r && typeof r === "object") : [];
-    // With a table the rows carry the result; the raw sections stay, folded.
-    const main = rows.length ? null : names.includes("main_profile") ? "main_profile" : names[0];
-    if (spec) {
+    const profile = data.profile && typeof data.profile === "object" ? data.profile : null;
+    // With a table or a profile header the structured fields carry the
+    // result; the raw sections stay, folded.
+    const main = rows.length || profile ? null : names.includes("main_profile") ? "main_profile" : names[0];
+    if (profile) renderProfile(profile, data.url);
+    if (spec && profile) {
+      if (rows.length) root.append(renderTable(spec, rows));
+    } else if (spec) {
       const list = spec.list && data[spec.list] && data[spec.list].name;
       root.append(el("h1", {}, list ? String(list) : spec.title));
       root.append(el("p", { class: "count" }, countLine(spec, data, rows)));
@@ -292,7 +341,7 @@
         root.append(p);
       }
       if (rows.length) root.append(renderTable(spec, rows));
-    } else {
+    } else if (!profile) {
       const lines = main ? String(sections[main] || "").split("\n").map((l) => l.trim()).filter(Boolean) : [];
       const title = lines[0] || (data.url ? String(data.url) : "LinkedIn result");
       root.append(el("h1", {}, title));
