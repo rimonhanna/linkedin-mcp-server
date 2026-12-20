@@ -104,7 +104,8 @@ from linkedin_mcp_server.scraping.session import ScrapingSession
 _T = TypeVar("_T")
 _Row = TypeVar("_Row", AccountList, ListedAccount)
 
-_READY_TIMEOUT = 12.0
+# Behind a slow proxy the data request is answered after more than 12 s.
+_READY_TIMEOUT = 30.0
 # For a response the page may not send; a miss is no throttle evidence.
 _OPTIONAL_WAIT = 3.0
 _ACCOUNT_SEARCH = "salesApiAccountSearch"

@@ -21,6 +21,20 @@
     {
       "call": "search_sales_navigator_leads",
       "callback_id": "callback-2",
+      "event": "request",
+      "kind": "listener.add",
+      "section": "lead_search"
+    },
+    {
+      "call": "search_sales_navigator_leads",
+      "callback_id": "callback-3",
+      "event": "requestfailed",
+      "kind": "listener.add",
+      "section": "lead_search"
+    },
+    {
+      "call": "search_sales_navigator_leads",
+      "callback_id": "callback-4",
       "event": "framenavigated",
       "kind": "listener.add",
       "section": "lead_search"
@@ -105,7 +119,7 @@
     },
     {
       "call": "search_sales_navigator_leads",
-      "callback_id": "callback-2",
+      "callback_id": "callback-4",
       "event": "framenavigated",
       "kind": "listener.remove",
       "section": "lead_search"
@@ -125,6 +139,20 @@
       "call": "search_sales_navigator_leads",
       "callback_id": "callback-1",
       "event": "response",
+      "kind": "listener.remove",
+      "section": "lead_search"
+    },
+    {
+      "call": "search_sales_navigator_leads",
+      "callback_id": "callback-2",
+      "event": "request",
+      "kind": "listener.remove",
+      "section": "lead_search"
+    },
+    {
+      "call": "search_sales_navigator_leads",
+      "callback_id": "callback-3",
+      "event": "requestfailed",
       "kind": "listener.remove",
       "section": "lead_search"
     }

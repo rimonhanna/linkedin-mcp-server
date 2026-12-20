@@ -58,6 +58,20 @@
     {
       "call": "get_sales_navigator_conversation",
       "callback_id": "callback-5",
+      "event": "request",
+      "kind": "listener.add",
+      "section": "conversation"
+    },
+    {
+      "call": "get_sales_navigator_conversation",
+      "callback_id": "callback-6",
+      "event": "requestfailed",
+      "kind": "listener.add",
+      "section": "conversation"
+    },
+    {
+      "call": "get_sales_navigator_conversation",
+      "callback_id": "callback-7",
       "event": "framenavigated",
       "kind": "listener.add",
       "section": "conversation"
@@ -104,7 +118,7 @@
     },
     {
       "call": "get_sales_navigator_conversation",
-      "count": 2,
+      "count": 3,
       "event": "request",
       "kind": "listener.emit",
       "section": "conversation"
@@ -149,7 +163,7 @@
     },
     {
       "call": "get_sales_navigator_conversation",
-      "callback_id": "callback-5",
+      "callback_id": "callback-7",
       "event": "framenavigated",
       "kind": "listener.remove",
       "section": "conversation"
@@ -190,6 +204,20 @@
       "call": "get_sales_navigator_conversation",
       "callback_id": "callback-4",
       "event": "request",
+      "kind": "listener.remove",
+      "section": "conversation"
+    },
+    {
+      "call": "get_sales_navigator_conversation",
+      "callback_id": "callback-5",
+      "event": "request",
+      "kind": "listener.remove",
+      "section": "conversation"
+    },
+    {
+      "call": "get_sales_navigator_conversation",
+      "callback_id": "callback-6",
+      "event": "requestfailed",
       "kind": "listener.remove",
       "section": "conversation"
     }

@@ -33,6 +33,7 @@ from linkedin_mcp_server.scraping.messaging_read_state import without_read_state
 from linkedin_mcp_server.scraping.restli import envelope_elements
 from linkedin_mcp_server.scraping.sales_navigator import (
     _NO_SEAT_ADVICE,
+    _READY_TIMEOUT,
     SalesNavigatorReader,
     _Refusal,
 )
@@ -77,7 +78,7 @@ _MAX_SCROLLS = 60
 _SCROLL_PAUSE = 1.2
 # How long one scroll waits for the next list page before it counts as stalled.
 _PAGE_WAIT = 6.0
-_SEARCH_WAIT = 12.0
+_SEARCH_WAIT = _READY_TIMEOUT
 # The box searches on key events, debounced: an even pace well under the
 # debounce makes it search once, on the full keywords.
 _SEARCH_KEY_DELAY_MS = 90
