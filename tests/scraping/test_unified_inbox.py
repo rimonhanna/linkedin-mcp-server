@@ -118,8 +118,9 @@ class TestViewer:
         assert inbox_viewer(set(), conversations) == (VIEWER, None)
 
     def test_one_conversation_alone_names_no_viewer(self):
+        # Only one participant carries an id, yet one thread proves nothing.
         conversations = [
-            _conversation("2-a", _member("Alice Example", ALICE), _member("Me", VIEWER))
+            _conversation("2-a", _member("Alice Example"), _member("Me", VIEWER))
         ]
         assert inbox_viewer(set(), conversations) == (None, "viewer_unknown")
 
@@ -321,6 +322,18 @@ class TestTool:
         assert result["section_errors"]["linkedin"]["error_message"] == "broken"
         extractor.get_inbox.assert_awaited_once_with(limit=5)
         assert extractor.get_sales_navigator_inbox.await_args.args[:2] == (5, "all")
+
+    async def test_the_second_source_failing_keeps_the_first(self, mock_context):
+        extractor = MagicMock()
+        extractor.get_inbox = AsyncMock(return_value=LI_RESULT)
+        extractor.get_sales_navigator_inbox = AsyncMock(
+            side_effect=LinkedInScraperException("no seat")
+        )
+        result = await (await _tool_fn())(mock_context, extractor=extractor)
+        assert [row["id"] for row in result["conversations"]] == ["2-li"]
+        assert result["section_errors"]["sales_navigator"]["error_message"] == (
+            "no seat"
+        )
 
     async def test_a_rate_limit_on_the_first_read_skips_the_second(self, mock_context):
         extractor = MagicMock()

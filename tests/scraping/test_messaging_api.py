@@ -573,3 +573,11 @@ async def test_symbols_only_keywords_match_nothing(mock_page, keywords):
         await capture.settle()
 
     assert capture.payloads == []
+
+
+async def test_the_mailbox_of_an_accepted_response_is_recorded(mock_page):
+    async with MessagingApiCapture(mock_page) as capture:
+        _emit(mock_page, _search_response(INBOX_VARS))
+        await capture.settle()
+
+    assert capture.mailbox_urns == {"urn:li:fsd_profile:ACoAAB"}
