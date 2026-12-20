@@ -12,6 +12,7 @@ import logging
 from typing import Annotated, Any
 
 from fastmcp import Context, FastMCP
+from fastmcp.apps import AppConfig
 from pydantic import Field, StringConstraints
 
 from linkedin_mcp_server.config.schema import (
@@ -30,6 +31,7 @@ from linkedin_mcp_server.scraping.identifiers import (
 )
 from linkedin_mcp_server.scraping.sales_navigator_inbox_payload import InboxFilter
 from linkedin_mcp_server.tools.sales_navigator import _deadline
+from linkedin_mcp_server.ui import CARD_URI
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +53,7 @@ def register_sales_navigator_inbox_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"sales_navigator", "messaging", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def get_sales_navigator_inbox(
         ctx: Context,
@@ -208,6 +211,7 @@ def register_sales_navigator_inbox_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"sales_navigator", "messaging", "search"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def search_sales_navigator_conversations(
         keywords: Annotated[

@@ -112,6 +112,11 @@ async def test_proxy_serves_one_card_and_forwards_the_tool_meta(monkeypatch):
         "search_sales_navigator_accounts",
         "get_sales_navigator_account_list",
         "get_sales_navigator_lead_list",
+        "get_inbox",
+        "search_conversations",
+        "get_sales_navigator_inbox",
+        "search_sales_navigator_conversations",
+        "get_unified_inbox",
     ],
 )
 async def test_tool_names_the_card(tool_name):
