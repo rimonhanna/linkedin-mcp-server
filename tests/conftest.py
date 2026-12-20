@@ -235,9 +235,16 @@ def isolate_the_account_ledger(tmp_path, monkeypatch):
     from linkedin_mcp_server import pacing, sequential_tool_middleware
     from linkedin_mcp_server.pacing import JobStore, Schedule, load_account_budget
     from linkedin_mcp_server.scraping import navigation
-    from linkedin_mcp_server.tools import messaging, person
+    from linkedin_mcp_server.tools import messaging, person, unified_inbox
 
-    for module in (navigation, person, messaging, pacing, sequential_tool_middleware):
+    for module in (
+        navigation,
+        person,
+        messaging,
+        unified_inbox,
+        pacing,
+        sequential_tool_middleware,
+    ):
         monkeypatch.setattr(
             module,
             "JobStore",

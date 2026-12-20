@@ -7,6 +7,7 @@ merges their rows. Read-only: neither read marks a conversation read.
 """
 
 import logging
+from datetime import datetime, timezone
 from typing import Annotated, Any
 
 from fastmcp import Context, FastMCP
@@ -17,18 +18,55 @@ from linkedin_mcp_server.config.schema import (
     PER_TOOL_TIMEOUT_SECONDS,
 )
 from linkedin_mcp_server.core.exceptions import (
+    AccountRestrictedError,
     AuthenticationError,
     LinkedInScraperException,
     RateLimitError,
 )
 from linkedin_mcp_server.dependencies import get_ready_extractor, handle_auth_error
 from linkedin_mcp_server.error_handler import raise_tool_error
+from linkedin_mcp_server.exceptions import AccountCooldownError
+from linkedin_mcp_server.pacing import (
+    JobStore,
+    account_cooldown_disabled,
+    cooldown_resume_at,
+)
 from linkedin_mcp_server.scraping.unified_inbox import Source, build_unified_inbox
 from linkedin_mcp_server.tools.sales_navigator import _deadline
 
 logger = logging.getLogger(__name__)
 
 _TOOL = "get_unified_inbox"
+
+
+def _sales_navigator_skipped(linkedin: dict[str, Any] | Exception) -> Exception | None:
+    """Why the Sales Navigator read must not run after the LinkedIn read, if so.
+
+    Every further page load counts against an account LinkedIn throttled,
+    restricted or that this server paused, so each of those stops the call.
+    """
+    if isinstance(linkedin, RateLimitError):
+        return RateLimitError(
+            "Not read: LinkedIn rate-limited the LinkedIn inbox read."
+        )
+    if isinstance(linkedin, AccountRestrictedError):
+        return AccountRestrictedError(
+            "Not read: LinkedIn restricted the account during the LinkedIn inbox read."
+        )
+    if isinstance(linkedin, AccountCooldownError):
+        return linkedin
+    if account_cooldown_disabled():
+        return None
+    try:
+        resume_at = cooldown_resume_at(JobStore(), datetime.now(timezone.utc))
+    except Exception:
+        logger.debug("Could not read the account cooldown", exc_info=True)
+        return None
+    if resume_at is None:
+        return None
+    return AccountCooldownError(
+        resume_at, reason="the account began cooling down during this call"
+    )
 
 
 def register_unified_inbox_tools(
@@ -58,7 +96,10 @@ def register_unified_inbox_tools(
         page load each, up to limit conversations from each), and merges them
         newest first. Unread conversations stay unread. A source that fails
         (no Sales Navigator seat, for one) is reported in section_errors and
-        the other source is still returned.
+        the other source is still returned. A rate limit, account restriction
+        or account cooldown on the LinkedIn read skips the Sales Navigator
+        read; a cooldown during the Sales Navigator read keeps the LinkedIn
+        rows. Do not retry before a reported cooldown ends.
 
         People are grouped only when the numeric member id proves two
         conversations are with the same member; a matching name never groups.
@@ -71,7 +112,8 @@ def register_unified_inbox_tools(
             Dict with url, sections (inbox -> one line per conversation),
             conversations (newest first: source linkedin|sales_navigator, id,
             participants [name, memberId, profileId or leadId], lastActivityAt,
-            unread, preview), people (memberId, name, sources, conversations
+            unread, preview, participantsUnconfirmed when a LinkedIn row could
+            not prove its participants by id), people (memberId, name, sources, conversations
             [source, id]) and, when a source failed or stopped early,
             section_errors keyed by source. A linkedin id is a thread_id for
             get_conversation; a sales_navigator id is one for
@@ -90,15 +132,13 @@ def register_unified_inbox_tools(
                 results["linkedin"] = await extractor.get_inbox(limit=limit)
             except AuthenticationError:
                 raise
-            except LinkedInScraperException as e:
+            except (LinkedInScraperException, AccountCooldownError) as e:
                 logger.warning("Unified inbox: LinkedIn inbox failed: %s", e)
                 results["linkedin"] = e
 
-            if isinstance(results["linkedin"], RateLimitError):
-                # Every further page load counts against a throttled account.
-                results["sales_navigator"] = RateLimitError(
-                    "Not read: LinkedIn rate-limited the LinkedIn inbox read."
-                )
+            skipped = _sales_navigator_skipped(results["linkedin"])
+            if skipped is not None:
+                results["sales_navigator"] = skipped
             else:
                 await ctx.report_progress(
                     progress=50, total=100, message="Loading Sales Navigator inbox"
@@ -111,7 +151,9 @@ def register_unified_inbox_tools(
                     )
                 except AuthenticationError:
                     raise
-                except LinkedInScraperException as e:
+                except (LinkedInScraperException, AccountCooldownError) as e:
+                    # A cooldown keeps the LinkedIn rows already paid for; the
+                    # call is not retried, so nothing more is spent.
                     logger.warning("Unified inbox: Sales Navigator inbox failed: %s", e)
                     results["sales_navigator"] = e
 
