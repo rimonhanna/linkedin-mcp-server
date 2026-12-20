@@ -19,7 +19,9 @@
     --radius: var(--border-radius-lg, 10px);
     --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
   }
+  :root[data-theme="light"] { color-scheme: light; }
   :root[data-theme="dark"] {
+    color-scheme: dark;
     --bg: var(--color-background-primary, #18181b);
     --bg2: var(--color-background-secondary, #27272a);
     --fg: var(--color-text-primary, #f4f4f5);
@@ -169,7 +171,22 @@
     }
     switch (msg.method) {
       case "ui/notifications/tool-result":
-        render(resultData(msg.params));
+        if (msg.params && msg.params.isError) {
+          root.replaceChildren(el("p", { class: "warn" }, "The tool reported an error:"));
+          const t = ((msg.params.content) || []).find((c) => c && c.type === "text");
+          root.append(el("pre", {}, t ? String(t.text) : ""));
+          reportSize();
+        } else {
+          render(resultData(msg.params));
+        }
+        break;
+      case "ui/notifications/tool-cancelled":
+        root.replaceChildren(el("p", { class: "empty" },
+          "Cancelled" + (msg.params && msg.params.reason ? ": " + String(msg.params.reason) : ".")));
+        reportSize();
+        break;
+      case "ping":
+        if (msg.id != null) send({ jsonrpc: "2.0", id: msg.id, result: {} });
         break;
       case "ui/notifications/host-context-changed":
         applyContext(msg.params);
