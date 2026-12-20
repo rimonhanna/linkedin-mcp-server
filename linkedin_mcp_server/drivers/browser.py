@@ -318,6 +318,11 @@ async def _feed_auth_succeeds(
             # as an unreachable proxy and wrote no cooldown. Ahead of the
             # remember-me wait, because the tab holds Chromium's error page.
             detail = redact_proxy_credentials(f"{type(exc).__name__}: {exc}")
+            await record_page_trace(
+                browser.page,
+                "feed-navigation-error",
+                extra={"error": detail, "barrier": None},
+            )
             await _log_feed_failure_context(browser, detail)
             if await refusal_shows_429(browser.page):
                 note_throttle_signal("http_429")

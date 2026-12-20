@@ -129,7 +129,9 @@ async def paginate_search(
     slowest_page = 0.0
 
     for page_num in range(1, max_pages + 1):
-        delay = nav_delay()
+        # Jittered here, not in `pace`, so the budget check costs the pause
+        # that is actually slept.
+        delay = session.jittered(nav_delay())
         if (
             page_num > 1
             and deadline is not None
@@ -143,7 +145,7 @@ async def paginate_search(
             stop_reason = "time_budget"
             break
         if page_num > 1 or pace_first:
-            await session.pace(delay)
+            await session.delay(delay)
         page_started = time.monotonic()
 
         url = base_url if page_num == 1 else f"{base_url}&page={page_num}"

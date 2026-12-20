@@ -433,11 +433,12 @@ class TestPaginateSearch:
     @pytest.mark.parametrize(
         ("deadline", "fetched"),
         [
-            # Each page takes 10s and the delay is 7s. After page 1 the clock
-            # reads 10; page 2 would end at 27. After page 2 it reads 20; page
-            # 3 would end at 37.
-            pytest.param(25.0, 1, id="page-2-would-overrun"),
-            pytest.param(30.0, 2, id="page-3-would-overrun"),
+            # Each page takes 10s and the 7s delay jitters to its 10.5s
+            # ceiling. After page 1 the clock reads 10; page 2 would end at
+            # 30.5. After page 2 it reads 20; page 3 would end at 40.5. The
+            # first case starts page 2 if the unjittered delay is costed.
+            pytest.param(28.0, 1, id="page-2-would-overrun"),
+            pytest.param(35.0, 2, id="page-3-would-overrun"),
         ],
     )
     async def test_a_page_that_would_end_past_the_deadline_is_not_started(
@@ -455,6 +456,10 @@ class TestPaginateSearch:
             patch(
                 "linkedin_mcp_server.scraping.session.asyncio.sleep",
                 new_callable=AsyncMock,
+            ),
+            patch(
+                "linkedin_mcp_server.scraping.session.jitter",
+                side_effect=lambda base, spread=0.5: base * (1 + spread),
             ),
             patch.object(search_pages_module, "nav_delay", return_value=7.0),
             patch.object(
