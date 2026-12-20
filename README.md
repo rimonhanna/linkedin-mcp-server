@@ -123,8 +123,8 @@ All 61 tools. Read tools only read; write tools are marked **write** and most ne
 
 | Tool | Description |
 |------|-------------|
-| `get_person_profile` | A profile, with explicit sections (experience, education, interests, honors, volunteering, languages, certifications, skills, projects, contact_info, posts); returns `public_profile_url` |
-| `get_my_profile` | The signed-in user's own profile, same sections |
+| `get_person_profile` | A profile, with explicit sections (experience, education, interests, honors, volunteering, languages, certifications, skills, projects, contact_info, posts); returns `public_profile_url` and a structured `profile` (name, headline, location, company, education, follower and connection counts) |
+| `get_my_profile` | The signed-in user's own profile, same sections; `profile` adds profile views, post impressions and search appearances |
 | `get_sidebar_profiles` | Profile URLs from a profile page's sidebar recommendations ("More profiles for you", "People you may know") |
 | `get_company_profile` | A company page, with explicit sections (posts, jobs); About references may carry the `company_urn` used by people search |
 | `get_company_posts` | Recent posts from a company's feed (`max_scrolls` 1-50, default 10) |
