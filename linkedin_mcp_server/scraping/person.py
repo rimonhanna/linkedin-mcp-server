@@ -254,7 +254,7 @@ class PersonScraper:
         ``extract_page``).
 
         Returns:
-            {url, sections: {name: text}, profile_urn?: str}
+            {url, sections: {name: text}, profile?: dict, profile_urn?: str}
         """
         requested = requested | {"main_profile"}
         username = normalize_person_identifier(
@@ -265,6 +265,7 @@ class PersonScraper:
         references: dict[str, list[Reference]] = {}
         section_errors: dict[str, dict[str, Any]] = {}
         profile_urn: str | None = None
+        profile: dict[str, Any] | None = None
         public_profile_url: str | None = None
         loaded_profile_url: str | None = None
         rate_limited = False
@@ -359,6 +360,14 @@ class PersonScraper:
                             profile_urn = (
                                 await self._profile_page._extract_profile_urn()
                             )
+                    # Read off the same loaded page, before any later section
+                    # navigates away from it.
+                    if (
+                        section_name == "main_profile"
+                        and profile is None
+                        and section_name in sections
+                    ):
+                        profile = await self._profile_page.read_profile_fields()
                 except ActionLimitError as e:
                     # Refused before it loaded, so nothing was charged; the
                     # sections before it were, and are returned. Stops like
@@ -403,6 +412,8 @@ class PersonScraper:
             "url": f"{base_url}/",
             "sections": sections,
         }
+        if profile is not None:
+            result["profile"] = profile
         if profile_urn:
             result["profile_urn"] = profile_urn
         if public_profile_url and (

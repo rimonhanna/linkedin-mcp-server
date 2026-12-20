@@ -1664,6 +1664,86 @@ class TestScrapePersonProfileUrn:
         assert "profile_urn" not in result
 
 
+class TestScrapePersonProfileFields:
+    PROFILE = {"name": "Jane Fake", "followers": 9242}
+
+    async def test_reads_the_profile_before_the_next_section_navigates(self, mock_page):
+        scraper = _scraper(mock_page)
+        calls: list[str] = []
+
+        async def capture(url, **kwargs):
+            calls.append(f"capture:{kwargs['section_name']}")
+            return extracted(f"{kwargs['section_name']} text")
+
+        async def read_profile_fields():
+            calls.append("read_profile_fields")
+            return dict(self.PROFILE)
+
+        with (
+            patch.object(scraper._capture, "capture", side_effect=capture),
+            patch.object(
+                scraper._profile_page,
+                "read_profile_fields",
+                side_effect=read_profile_fields,
+            ),
+            patch.object(
+                scraper._profile_page,
+                "_extract_profile_urn",
+                AsyncMock(return_value=None),
+            ),
+            _sleep(),
+        ):
+            result = await scraper.scrape_person(
+                "testuser", {"main_profile", "experience"}
+            )
+
+        assert result["profile"] == self.PROFILE
+        assert result["sections"]["main_profile"] == "main_profile text"
+        assert calls == [
+            "capture:main_profile",
+            "read_profile_fields",
+            "capture:experience",
+        ]
+
+    async def test_omits_profile_when_the_page_has_no_top_card(self, mock_page):
+        scraper = _scraper(mock_page)
+        with (
+            _results(scraper, extracted("profile text")),
+            patch.object(
+                scraper._profile_page,
+                "read_profile_fields",
+                AsyncMock(return_value=None),
+            ),
+            patch.object(
+                scraper._profile_page,
+                "_extract_profile_urn",
+                AsyncMock(return_value=None),
+            ),
+            _sleep(),
+        ):
+            result = await scraper.scrape_person("testuser", {"main_profile"})
+
+        assert "profile" not in result
+
+    async def test_not_read_when_the_main_profile_came_back_empty(self, mock_page):
+        scraper = _scraper(mock_page)
+        read = AsyncMock(return_value=dict(self.PROFILE))
+        with (
+            _results(scraper, extracted("")),
+            patch.object(scraper._profile_page, "read_profile_fields", read),
+            patch.object(
+                scraper._profile_page,
+                "_extract_profile_urn",
+                AsyncMock(return_value=None),
+            ),
+            _sleep(),
+        ):
+            result = await scraper.scrape_person("testuser", {"main_profile"})
+
+        read.assert_not_awaited()
+        assert "profile" not in result
+
+
 class TestGetMyProfileAlias:
     async def test_survives_a_redirect_that_never_resolves_the_alias(self, mock_page):
         """The one caller allowed to hold "me".

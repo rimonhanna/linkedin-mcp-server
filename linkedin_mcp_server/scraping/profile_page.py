@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Awaitable, Callable
-from typing import Protocol
+from typing import Any, Protocol
 
+from linkedin_mcp_server.scraping.profile_fields import (
+    PROFILE_FIELDS_JS,
+    profile_from_snapshot,
+)
 from linkedin_mcp_server.scraping.session import ScrapingSession
+
+logger = logging.getLogger(__name__)
 
 
 class MessageTarget(Protocol):
@@ -80,6 +87,20 @@ class ProfilePageReader:
             else None
         )
         return match.group(1) if match else None
+
+    async def read_profile_fields(self) -> dict[str, Any] | None:
+        """Read the structured top-card fields off the page already loaded.
+
+        One ``page.evaluate``, no navigation. None when the page has no top
+        card or could not be read: the fields are an addition to
+        ``main_profile``'s text, never a reason to fail the section.
+        """
+        try:
+            raw = await self._session.page.evaluate(PROFILE_FIELDS_JS)
+            return profile_from_snapshot(raw)
+        except Exception as exc:
+            logger.debug("Profile fields not read: %s", exc)
+            return None
 
     async def _read_profile_display_name(self) -> str | None:
         """Read the visible profile name from the current person page."""

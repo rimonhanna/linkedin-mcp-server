@@ -62,6 +62,7 @@ a page-owning collaborator.
 | `page_invites` | `MAX_CANDIDATES`, `MAX_INVITEES`, `MAX_INVITE_CANDIDATES`, `NotPageAdminError`, `PageInviteActions`, `PersonStatus`, `SHOW_MORE_LABELS` | `browser-free` |
 | `person` | `PersonScraper` | `page-owning` |
 | `posts` | `PostSearch` | `browser-free` |
+| `profile_fields` | `PROFILE_FIELDS_JS`, `first_count()`, `profile_from_snapshot()` | `browser-free` |
 | `profile_page` | `MessageTarget`, `MessageTargetResolution`, `ProfilePageReader`, `ReadMessageTarget` | `page-owning` |
 | `rate_limit` | `RATE_LIMIT_BACKOFF_DELAY`, `RATE_LIMIT_BACKOFF_MAX`, `RATE_LIMIT_BACKOFF_MAX_DOUBLINGS`, `RATE_LIMIT_RETRY_BUDGET`, `RATE_LIMIT_RETRY_DELAY`, `RETRY_AFTER_CEILING`, `RateLimitBudget`, `rate_limit_backoff_delay()`, `rate_limit_backoff_max()`, `rate_limit_backoff_max_doublings()`, `rate_limit_retry_budget()`, `rate_limit_retry_delay()`, `retry_after_ceiling()`, `retry_after_seconds()` | `browser-free` |
 | `recent_connections` | `MAX_CONNECTIONS`, `RecentConnectionsReader` | `browser-free` |
@@ -137,7 +138,8 @@ a page-owning collaborator.
 - `page_invites` -> `contracts`, `navigation`, `page_invite_api`, `page_invite_guard`, `page_invite_payload`, `session`
 - `person` -> `capture`, `contracts`, `facets`, `fields`, `identifiers`, `link_metadata`, `navigation`, `profile_page`, `search_pages`, `search_parse`, `search_urls`, `session`, `text`
 - `posts` -> `capture`, `contracts`, `link_metadata`, `search_urls`
-- `profile_page` -> `session`
+- `profile_fields` -> `search_parse`
+- `profile_page` -> `profile_fields`, `session`
 - `rate_limit` -> _(none)_
 - `recent_connections` -> `contracts`, `navigation`, `recent_connections_parse`, `session`
 - `recent_connections_parse` -> _(none)_
