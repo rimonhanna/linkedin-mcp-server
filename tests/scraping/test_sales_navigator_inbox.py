@@ -241,6 +241,7 @@ async def test_inbox_reads_the_first_page_without_scrolling(mock_page):
     assert result["conversations"][0]["participants"] == [
         {
             "leadId": "ACwAAA0001",
+            "memberId": 100000001,
             "memberUrn": "urn:li:member:100000001",
             "name": "Example Person 1",
             "degree": 2,

@@ -88,6 +88,7 @@ def test_rows_leave_out_the_viewer_by_degree_and_carry_the_latest_message():
             "participants": [
                 {
                     "leadId": "ACwAAA0001",
+                    "memberId": 100000001,
                     "memberUrn": "urn:li:member:100000001",
                     "name": "Example Lead",
                     "degree": 2,
@@ -111,7 +112,7 @@ def test_a_participant_missing_from_included_keeps_only_the_lead_id():
     )
 
     assert rows is not None
-    assert rows[0]["participants"] == [{"leadId": "ACwAAA0009"}]
+    assert rows[0]["participants"] == [{"leadId": "ACwAAA0009", "memberId": None}]
 
 
 def test_participants_given_as_star_references_are_read():

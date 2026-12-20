@@ -1198,9 +1198,12 @@ async def _conversation_scenario(method: str) -> dict[str, Any]:
             return {"accept": "application/json", "csrf-token": "policy-token"}
 
     class Response:
+        # The page names the signed-in member's mailbox; inbox rows need it.
         url = (
             "https://www.linkedin.com/voyager/api/graphql?"
-            "queryId=messengerConversations.hash"
+            "variables=%28count%3A20%2CmailboxUrn%3Aurn%253Ali%253Afsd_profile"
+            "%253AACoAAPolicyViewer0%29"
+            "&queryId=messengerConversations.hash"
         )
 
         async def json(self) -> dict[str, Any]:
@@ -1222,7 +1225,8 @@ async def _conversation_scenario(method: str) -> dict[str, Any]:
         class SearchResponse:
             url = (
                 "https://www.linkedin.com/voyager/api/graphql?"
-                "variables=%28query%3A%28keywords%3Aengine%29%2Ccount%3A20%29"
+                "variables=%28query%3A%28keywords%3Aengine%29%2Ccount%3A20"
+                "%2CmailboxUrn%3Aurn%253Ali%253Afsd_profile%253AACoAAPolicyViewer0%29"
                 "&queryId=messengerConversations.hash"
             )
 

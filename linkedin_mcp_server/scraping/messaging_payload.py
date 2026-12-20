@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any, Literal, NotRequired, TypedDict
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 import re
 
@@ -13,6 +13,7 @@ from linkedin_mcp_server.scraping.identifiers import (
     normalize_person_identifier,
     normalize_thread_id,
 )
+from linkedin_mcp_server.scraping.page_invite_payload import member_id_of
 from linkedin_mcp_server.scraping.link_metadata import (
     Reference,
     classify_link,
@@ -614,3 +615,164 @@ def build_structured_conversation(
             message["sender"] = sender
         result["messages"].append(message)
     return result
+
+
+# The signed-in member's mailbox, and a participant's own identity, both name a
+# profile as ``urn:li:fsd_profile:<ACoA id>``; a participant's is wrapped in a
+# ``urn:li:msg_messagingParticipant:`` URN (measured 2026-12-20).
+_FSD_PROFILE_PREFIX = "urn:li:fsd_profile:"
+_PROFILE_ID_RE = re.compile(r"AC[A-Za-z0-9_-]{8,78}")
+_PARTICIPANT_IDENTITY_KEYS = ("entityUrn", "backendUrn", "hostIdentityUrn")
+
+InboxViewerCheck = Literal["mailbox_names_several", "mailbox_missing"]
+
+
+class InboxParticipant(TypedDict):
+    """A conversation's other member: ids only from the provider's own data."""
+
+    name: str | None
+    profileId: str | None
+    memberId: int | None
+
+
+class InboxRow(TypedDict):
+    """One conversation row of get_inbox / search_conversations.
+
+    ``participantsUnconfirmed`` is set when the row could not prove by id that
+    its participants leave out the signed-in member: a member participant
+    without an id was dropped, or no participant was the viewer.
+    """
+
+    id: str
+    participants: list[InboxParticipant]
+    lastActivityAt: str | None
+    read: bool | None
+    preview: str | None
+    participantsUnconfirmed: NotRequired[bool]
+
+
+def profile_id_from_urn(value: Any) -> str | None:
+    """The ``ACoA…`` id a ``urn:li:fsd_profile:`` URN names, nested or not."""
+    if not isinstance(value, str):
+        return None
+    value = unquote(value)
+    _, found, rest = value.partition(_FSD_PROFILE_PREFIX)
+    if not found:
+        return None
+    candidate = rest.rstrip(")")
+    return candidate if _PROFILE_ID_RE.fullmatch(candidate) else None
+
+
+def _profile_id_from_url(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    segments = [part for part in urlparse(value).path.split("/") if part]
+    if len(segments) != 2 or segments[0] != "in":
+        return None
+    candidate = unquote(segments[1])
+    # A vanity name is not an id; only the ``/in/<ACoA id>/`` form names one.
+    return candidate if _PROFILE_ID_RE.fullmatch(candidate) else None
+
+
+def participant_profile_id(participant: Any) -> str | None:
+    """A member participant's profile id, or None when it is absent or disputed."""
+    record = _mapping(participant)
+    if record is None:
+        return None
+    member = _nested_mapping(record, "participantType", "member")
+    found = {
+        profile_id
+        for key in _PARTICIPANT_IDENTITY_KEYS
+        if (profile_id := profile_id_from_urn(record.get(key))) is not None
+    }
+    if member is not None:
+        if (from_url := _profile_id_from_url(member.get("profileUrl"))) is not None:
+            found.add(from_url)
+    # Two different ids for one participant is a contradiction, not a choice.
+    return next(iter(found)) if len(found) == 1 else None
+
+
+def member_id_from_profile_id(profile_id: str | None) -> int | None:
+    """The numeric member id an ``ACoA``/``ACwA`` id decodes to, offline."""
+    if profile_id is None:
+        return None
+    decoded = member_id_of(profile_id)
+    return int(decoded) if decoded is not None else None
+
+
+def inbox_viewer(
+    mailbox_urns: Iterable[str],
+) -> tuple[str | None, InboxViewerCheck | None]:
+    """The signed-in member's profile id, decided by id and never by name.
+
+    The page names its own mailbox (``mailboxUrn``) in every conversations
+    request; that is the answer when it names exactly one profile. Nothing
+    else is: without a mailbox the viewer is unknown and the caller withholds
+    the rows, because a guess that lands on another member would return the
+    signed-in user as a contact.
+    """
+    mailbox = {
+        profile_id
+        for urn in mailbox_urns
+        if (profile_id := profile_id_from_urn(urn)) is not None
+    }
+    if len(mailbox) > 1:
+        return None, "mailbox_names_several"
+    if mailbox:
+        return next(iter(mailbox)), None
+    return None, "mailbox_missing"
+
+
+def _inbox_participant(participant: Any) -> InboxParticipant | None:
+    if _nested_mapping(participant, "participantType", "member") is None:
+        return None
+    profile_id = participant_profile_id(participant)
+    return {
+        "name": _participant_name(participant) or None,
+        "profileId": profile_id,
+        "memberId": member_id_from_profile_id(profile_id),
+    }
+
+
+def build_inbox_rows(
+    payloads: Iterable[Any], paths: list[str], viewer: str
+) -> list[InboxRow]:
+    """Structured rows for ``paths``, in that order; the viewer is left out by id."""
+    by_path: dict[str, dict[str, Any]] = {}
+    for payload in payloads:
+        for item in conversation_elements(payload):
+            path = conversation_thread_path(item)
+            if path is not None:
+                by_path.setdefault(path, item)
+    rows: list[InboxRow] = []
+    for path in paths:
+        item = by_path.get(path)
+        if item is None:
+            continue
+        raw = item.get("conversationParticipants")
+        participants: list[InboxParticipant] = []
+        unconfirmed = False
+        names_viewer = False
+        for participant in raw if isinstance(raw, list) else []:
+            parsed = _inbox_participant(participant)
+            if parsed is None:
+                continue
+            if parsed["profileId"] is None:
+                # Without an id it may be the signed-in member under any name.
+                unconfirmed = True
+            elif parsed["profileId"] == viewer:
+                names_viewer = True
+            else:
+                participants.append(parsed)
+        read = item.get("read")
+        row: InboxRow = {
+            "id": path.removeprefix("/messaging/thread/").removesuffix("/"),
+            "participants": participants,
+            "lastActivityAt": provider_timestamp(item.get("lastActivityAt")),
+            "read": read if isinstance(read, bool) else None,
+            "preview": _last_message_preview(item) or None,
+        }
+        if unconfirmed or not names_viewer:
+            row["participantsUnconfirmed"] = True
+        rows.append(row)
+    return rows

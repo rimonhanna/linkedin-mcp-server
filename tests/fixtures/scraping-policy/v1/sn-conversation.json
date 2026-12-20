@@ -319,6 +319,7 @@
         {
           "degree": 2,
           "leadId": "ACwAAA0001",
+          "memberId": 100000001,
           "memberUrn": "urn:li:member:100000001",
           "name": "Example Person"
         }

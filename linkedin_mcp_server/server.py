@@ -72,6 +72,7 @@ from linkedin_mcp_server.tools.sales_navigator_inbox import (
 from linkedin_mcp_server.tools.sales_navigator_inbox_actions import (
     register_sales_navigator_inbox_action_tools,
 )
+from linkedin_mcp_server.tools.unified_inbox import register_unified_inbox_tools
 from linkedin_mcp_server.tools.sales_navigator_lists import (
     register_sales_navigator_list_tools,
 )
@@ -402,6 +403,7 @@ def create_mcp_server(
         register_sales_navigator_tools(mcp, tool_timeout=tool_timeout)
         register_sales_navigator_inbox_tools(mcp, tool_timeout=tool_timeout)
         register_sales_navigator_inbox_action_tools(mcp, tool_timeout=tool_timeout)
+        register_unified_inbox_tools(mcp, tool_timeout=tool_timeout)
         register_sales_navigator_list_tools(mcp, tool_timeout=tool_timeout)
         register_sales_navigator_saved_search_tools(mcp, tool_timeout=tool_timeout)
         register_enrichment_tools(mcp, tool_timeout=tool_timeout)

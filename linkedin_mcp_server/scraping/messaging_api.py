@@ -189,6 +189,9 @@ class MessagingApiCapture:
         self._page = page
         self.payloads: list[dict[str, Any]] = []
         self.seen_operations: set[str] = set()
+        # The ``mailboxUrn`` of every accepted conversations response: the page
+        # names the signed-in member's own mailbox there (``inbox_viewer``).
+        self.mailbox_urns: set[str] = set()
         self._search_keywords: str | None = None
         self.history: MessageHistory
         self._request_template: _RequestTemplate | None = None
@@ -255,6 +258,9 @@ class MessagingApiCapture:
                     sorted(data) if isinstance(data, dict) else [],
                 )
                 return
+            mailbox = _top_level_variables(response.url).get("mailboxUrn")
+            if mailbox:
+                self.mailbox_urns.add(unquote(mailbox))
             self.payloads.append(payload)
             self._payload_event.set()
 

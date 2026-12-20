@@ -1310,6 +1310,25 @@
           "type": "object"
         }
       },
+      "get_unified_inbox": {
+        "input": {
+          "additionalProperties": false,
+          "properties": {
+            "limit": {
+              "default": 20,
+              "description": "Maximum conversations read from each inbox (1-100, default 20)",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "output": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
       "invite_to_follow_page": {
         "input": {
           "additionalProperties": false,

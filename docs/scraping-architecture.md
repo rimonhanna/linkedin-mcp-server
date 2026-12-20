@@ -53,7 +53,7 @@ a page-owning collaborator.
 | `link_metadata` | `JOB_PATH_RE`, `RawReference`, `Reference`, `ReferenceKind`, `build_references()`, `choose_reference_text()`, `classify_link()`, `clean_heading()`, `clean_label()`, `dedupe_references()`, `derive_context()`, `normalize_reference()`, `normalize_url()` | `browser-free` |
 | `message_sender` | `MessageSender` | `page-owning` |
 | `messaging_api` | `MessagingApiCapture`, `has_searchable_text()`, `normalize_keywords()` | `browser-free` |
-| `messaging_payload` | `HistoryStopReason`, `MessageHistory`, `MessagingParticipant`, `ParticipantCoverage`, `StructuredConversation`, `StructuredMessage`, `build_conversation_references()`, `build_message_page_url()`, `build_message_references()`, `build_structured_conversation()`, `conversation_container()`, `conversation_elements()`, `conversation_matches_username()`, `conversation_rows_text()`, `conversation_thread_path()`, `find_conversation_by_thread_id()`, `format_message_elements()`, `merge_message_elements()`, `message_elements()`, `provider_timestamp()`, `replace_conversation_urn()` | `browser-free` |
+| `messaging_payload` | `HistoryStopReason`, `InboxParticipant`, `InboxRow`, `InboxViewerCheck`, `MessageHistory`, `MessagingParticipant`, `ParticipantCoverage`, `StructuredConversation`, `StructuredMessage`, `build_conversation_references()`, `build_inbox_rows()`, `build_message_page_url()`, `build_message_references()`, `build_structured_conversation()`, `conversation_container()`, `conversation_elements()`, `conversation_matches_username()`, `conversation_rows_text()`, `conversation_thread_path()`, `find_conversation_by_thread_id()`, `format_message_elements()`, `inbox_viewer()`, `member_id_from_profile_id()`, `merge_message_elements()`, `message_elements()`, `participant_profile_id()`, `profile_id_from_urn()`, `provider_timestamp()`, `replace_conversation_urn()` | `browser-free` |
 | `messaging_read_state` | `allow_explicit_message_write()`, `allowed_sales_send()`, `close_sales_send()`, `open_one_sales_send()`, `register_read_state_routes()`, `without_read_state_writes()` | `browser-free` |
 | `navigation` | `PageNavigator`, `WaitUntil` | `page-owning` |
 | `page_invite_api` | `PageInviteCapture` | `browser-free` |
@@ -88,6 +88,7 @@ a page-owning collaborator.
 | `search_urls` | `COMPANY_INDUSTRY_IDS`, `COMPANY_SIZE_LETTERS`, `CONTENT_DATE_POSTED_MAP`, `CONTENT_TYPE_MAP`, `EXPERIENCE_LEVEL_MAP`, `JOB_DATE_POSTED_MAP`, `JOB_TYPE_MAP`, `NETWORK_TOKENS`, `SORT_BY_MAP`, `WORK_TYPE_MAP`, `as_list()`, `build_company_search_url()`, `build_content_search_url()`, `build_job_search_url()`, `build_people_search_url()`, `company_size_letters()`, `industry_ids()`, `network_tokens()`, `profile_languages()`, `require_company_criteria()`, `require_people_criteria()`, `school_id()` | `browser-free` |
 | `session` | `NAV_DELAY`, `ScrapingSession`, `nav_delay()` | `page-owning` |
 | `text` | `DETAIL_CAPTURE_EN_US`, `DetailCaptureTextTable`, `JOB_APPLY_EN_US`, `JOB_POSTING_EN_US`, `JOB_SEARCH_EN_US`, `JobApplyTextTable`, `JobPostingTextTable`, `JobSearchTextTable`, `SIDEBAR_CHROME_EN`, `SidebarChromeTable`, `filter_linkedin_noise_lines()`, `strip_conversation_chrome()`, `strip_linkedin_noise()`, `truncate_linkedin_noise()` | `browser-free` |
+| `unified_inbox` | `ConversationRef`, `Person`, `SOURCES`, `Source`, `UnifiedParticipant`, `UnifiedRow`, `build_unified_inbox()`, `group_people()`, `linkedin_rows()`, `merge_rows()`, `render_rows()`, `sales_navigator_rows()`, `source_error()` | `browser-free` |
 
 ## Internal import graph
 
@@ -129,7 +130,7 @@ a page-owning collaborator.
 - `link_metadata` -> _(none)_
 - `message_sender` -> `contracts`, `enter_to_send`, `identifiers`, `messaging_read_state`, `navigation`, `session`
 - `messaging_api` -> `messaging_payload`
-- `messaging_payload` -> `identifiers`, `link_metadata`
+- `messaging_payload` -> `identifiers`, `link_metadata`, `page_invite_payload`
 - `messaging_read_state` -> _(none)_
 - `navigation` -> `rate_limit`, `session`
 - `page_invite_api` -> `api_capture`, `page_invite_payload`
@@ -148,7 +149,7 @@ a page-owning collaborator.
 - `sales_navigator_api` -> `api_capture`, `sales_navigator_payload`
 - `sales_navigator_composer_js` -> _(none)_
 - `sales_navigator_inbox` -> `identifiers`, `messaging_read_state`, `restli`, `sales_navigator`, `sales_navigator_api`, `sales_navigator_inbox_payload`, `sales_navigator_payload`, `session`
-- `sales_navigator_inbox_payload` -> `restli`, `sales_navigator_payload`
+- `sales_navigator_inbox_payload` -> `page_invite_payload`, `restli`, `sales_navigator_payload`
 - `sales_navigator_lead_filters` -> `contracts`
 - `sales_navigator_list_guard` -> `sales_navigator_payload`
 - `sales_navigator_list_payload` -> `restli`, `sales_navigator_list_guard`, `sales_navigator_payload`
@@ -164,6 +165,7 @@ a page-owning collaborator.
 - `search_urls` -> `contracts`
 - `session` -> `rate_limit`
 - `text` -> _(none)_
+- `unified_inbox` -> `contracts`
 
 ## `LinkedInExtractor` public coroutine surface
 
