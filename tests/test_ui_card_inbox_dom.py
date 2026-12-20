@@ -238,3 +238,27 @@ async def test_an_empty_inbox_says_so(card_page):
     assert await card_page.inner_text("p.empty") == "No conversations."
     assert await card_page.locator(".conv").count() == 0
     assert await card_page.locator("table").count() == 0
+
+
+async def test_markup_in_names_and_previews_stays_text(card_page):
+    markup = '<img src=x onerror="window.__hit=1">'
+    await _render(
+        card_page,
+        {
+            "url": "https://www.linkedin.com/messaging/",
+            "sections": {},
+            "conversations": [
+                {
+                    "id": "x-1",
+                    "participants": [{"name": markup, "memberId": 9}],
+                    "read": False,
+                    "preview": markup,
+                }
+            ],
+        },
+    )
+
+    assert await _rows(card_page) == [markup]
+    assert await card_page.locator(".conv .clamp").all_inner_texts() == [markup]
+    assert await card_page.locator(".conv img").count() == 0
+    assert await card_page.evaluate("window.__hit === undefined")
