@@ -667,6 +667,14 @@ def main(argv: Sequence[str] | None = None) -> None:
                     port=config.server.port,
                     path=config.server.path,
                     host_origin_protection=True,
+                    # Stateless: a restart leaves no session ids for a client to
+                    # hold. Measured: after a restart, claude.ai's MCP Apps view
+                    # reused its old Mcp-Session-Id, got 404 and never
+                    # re-initialized, so the card read "Unable to reach" until a
+                    # new chat. Nothing here sends server-to-client requests
+                    # (elicitation, sampling, roots); progress still streams on
+                    # the call's own response.
+                    stateless_http=True,
                     **_sign_in_origins(config),
                 )
             else:
