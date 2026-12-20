@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal, NotRequired, TypedDict
 
-from linkedin_mcp_server.exceptions import ActionLimitError
+from linkedin_mcp_server.exceptions import AccountCooldownError, ActionLimitError
 from linkedin_mcp_server.scraping.contracts import limit_exceeded_section_error
 
 Source = Literal["linkedin", "sales_navigator"]
@@ -32,6 +32,7 @@ class UnifiedRow(TypedDict):
     lastActivityAt: str | None
     unread: bool | None
     preview: str | None
+    participantsUnconfirmed: NotRequired[bool]
 
 
 class ConversationRef(TypedDict):
@@ -61,24 +62,25 @@ def linkedin_rows(result: dict[str, Any]) -> list[UnifiedRow]:
         if not isinstance(item, dict) or _str(item.get("id")) is None:
             continue
         read = item.get("read")
-        rows.append(
-            {
-                "source": "linkedin",
-                "id": item["id"],
-                "participants": [
-                    {
-                        "name": _str(person.get("name")),
-                        "memberId": _member_id(person.get("memberId")),
-                        "profileId": _str(person.get("profileId")),
-                    }
-                    for person in item.get("participants") or []
-                    if isinstance(person, dict)
-                ],
-                "lastActivityAt": _str(item.get("lastActivityAt")),
-                "unread": (not read) if isinstance(read, bool) else None,
-                "preview": _str(item.get("preview")),
-            }
-        )
+        row: UnifiedRow = {
+            "source": "linkedin",
+            "id": item["id"],
+            "participants": [
+                {
+                    "name": _str(person.get("name")),
+                    "memberId": _member_id(person.get("memberId")),
+                    "profileId": _str(person.get("profileId")),
+                }
+                for person in item.get("participants") or []
+                if isinstance(person, dict)
+            ],
+            "lastActivityAt": _str(item.get("lastActivityAt")),
+            "unread": (not read) if isinstance(read, bool) else None,
+            "preview": _str(item.get("preview")),
+        }
+        if item.get("participantsUnconfirmed") is True:
+            row["participantsUnconfirmed"] = True
+        rows.append(row)
     return rows
 
 
@@ -173,6 +175,12 @@ def source_error(error: Exception) -> dict[str, Any]:
     """The ``section_errors`` entry for a source whose read raised."""
     if isinstance(error, ActionLimitError):
         return limit_exceeded_section_error(error)
+    if isinstance(error, AccountCooldownError):
+        return {
+            "error_type": error.error_type,
+            "error_message": str(error),
+            "resume_at": error.resume_at,
+        }
     return {"error_type": type(error).__name__, "error_message": str(error)}
 
 

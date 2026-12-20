@@ -380,6 +380,43 @@ class TestGetInbox:
         ]
         assert "section_errors" not in result
 
+    async def test_without_a_mailbox_rows_are_withheld(self, mock_page):
+        # Both threads share one profile; that no longer stands in for you.
+        shared = "ACoAAAShared1"
+        rows = []
+        for thread, other in (("2-a", "ACoAAAOtherA1"), ("2-b", "ACoAAAOtherB1")):
+            row = _conversation(thread)
+            row["conversationParticipants"] = [
+                _member(other, "Ada", "Lovelace"),
+                _member(shared, "Grace", "Hopper"),
+            ]
+            rows.append(row)
+        capture = FakeCapture([_inbox(*rows)])
+        reader = _reader(mock_page)
+        with (
+            patch(
+                "linkedin_mcp_server.scraping.conversations.MessagingApiCapture",
+                return_value=capture,
+            ),
+            patch.object(PageNavigator, "_navigate_to_page", new_callable=AsyncMock),
+            patch.object(reader, "_wait_for_main_text", new_callable=AsyncMock),
+            patch.object(
+                reader, "_scroll_main_scrollable_region", new_callable=AsyncMock
+            ),
+            patch.object(
+                PageContentReader,
+                "_extract_root_content",
+                new_callable=AsyncMock,
+                return_value=_root("Ada Lovelace"),
+            ),
+        ):
+            result = await reader.get_inbox(limit=20)
+
+        assert "conversations" not in result
+        assert result["section_errors"]["conversations"]["error_type"] == (
+            "viewer_unconfirmed"
+        )
+
 
 class TestInboxPaging:
     async def _run(self, mock_page, pages, limit, root=None):

@@ -218,6 +218,7 @@
         "id": "2-abc",
         "lastActivityAt": null,
         "participants": [],
+        "participantsUnconfirmed": true,
         "preview": null,
         "read": false
       }

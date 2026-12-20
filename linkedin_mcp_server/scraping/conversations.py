@@ -32,7 +32,6 @@ from linkedin_mcp_server.scraping.messaging_payload import (
     InboxRow,
     build_conversation_references,
     build_inbox_rows,
-    conversation_elements,
     inbox_viewer,
     conversation_rows_text,
     build_message_references,
@@ -347,14 +346,7 @@ class ConversationReader:
         """Add ``conversations`` rows, or say why the viewer could not be told apart."""
         rows: list[InboxRow] = []
         if paths:
-            viewer, failed = inbox_viewer(
-                mailbox_urns,
-                (
-                    item
-                    for payload in payloads
-                    for item in conversation_elements(payload)
-                ),
-            )
+            viewer, failed = inbox_viewer(mailbox_urns)
             if viewer is None:
                 # Rows that might list the signed-in member as a participant
                 # would group every conversation under one person.

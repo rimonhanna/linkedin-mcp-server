@@ -13,10 +13,14 @@ from unittest.mock import AsyncMock, MagicMock
 from fastmcp import FastMCP
 from fastmcp.tools import FunctionTool
 
+from datetime import UTC, datetime, timedelta
+
 from linkedin_mcp_server.core.exceptions import (
+    AccountRestrictedError,
     LinkedInScraperException,
     RateLimitError,
 )
+from linkedin_mcp_server.exceptions import AccountCooldownError
 from linkedin_mcp_server.scraping.messaging_payload import (
     build_inbox_rows,
     inbox_viewer,
@@ -102,27 +106,15 @@ class TestParticipantIds:
 class TestViewer:
     def test_the_mailbox_names_the_viewer(self):
         mailbox = {f"urn:li:fsd_profile:{VIEWER}"}
-        assert inbox_viewer(mailbox, []) == (VIEWER, None)
+        assert inbox_viewer(mailbox) == (VIEWER, None)
 
     def test_two_mailboxes_name_no_viewer(self):
         mailbox = {f"urn:li:fsd_profile:{VIEWER}", f"urn:li:fsd_profile:{BOB}"}
-        assert inbox_viewer(mailbox, []) == (None, "mailbox_names_several")
+        assert inbox_viewer(mailbox) == (None, "mailbox_names_several")
 
-    def test_without_a_mailbox_the_one_shared_participant_is_the_viewer(self):
-        conversations = [
-            _conversation(
-                "2-a", _member("Alice Example", ALICE), _member("Me", VIEWER)
-            ),
-            _conversation("2-b", _member("Bob Example", BOB), _member("Me", VIEWER)),
-        ]
-        assert inbox_viewer(set(), conversations) == (VIEWER, None)
-
-    def test_one_conversation_alone_names_no_viewer(self):
-        # Only one participant carries an id, yet one thread proves nothing.
-        conversations = [
-            _conversation("2-a", _member("Alice Example"), _member("Me", VIEWER))
-        ]
-        assert inbox_viewer(set(), conversations) == (None, "viewer_unknown")
+    def test_without_a_mailbox_there_is_no_viewer(self):
+        # No fallback: a profile shared by every thread is not proof of you.
+        assert inbox_viewer(set()) == (None, "mailbox_missing")
 
 
 class TestInboxRows:
@@ -149,12 +141,34 @@ class TestInboxRows:
             }
         ]
 
-    def test_a_participant_without_an_id_is_kept_with_null_ids(self):
-        payload = _inbox(_conversation("2-a", _member("Vanity Person")))
+    def test_a_participant_without_an_id_is_dropped_and_the_row_flagged(self):
+        # Shown under a vanity URL only, it may be the signed-in member.
+        payload = _inbox(
+            _conversation(
+                "2-a",
+                _member("Alice Example", ALICE),
+                _member("Vanity Person"),
+                _member("Me", VIEWER),
+            )
+        )
         rows = build_inbox_rows([payload], ["/messaging/thread/2-a/"], VIEWER)
         assert rows[0]["participants"] == [
-            {"name": "Vanity Person", "profileId": None, "memberId": None}
+            {"name": "Alice Example", "profileId": ALICE, "memberId": 101}
         ]
+        assert rows[0]["participantsUnconfirmed"] is True
+
+    def test_a_row_that_never_names_the_viewer_is_flagged(self):
+        payload = _inbox(_conversation("2-a", _member("Alice Example", ALICE)))
+        rows = build_inbox_rows([payload], ["/messaging/thread/2-a/"], VIEWER)
+        assert rows[0]["participants"][0]["profileId"] == ALICE
+        assert rows[0]["participantsUnconfirmed"] is True
+
+    def test_a_row_naming_the_viewer_by_id_is_not_flagged(self):
+        payload = _inbox(
+            _conversation("2-a", _member("Alice Example", ALICE), _member("Me", VIEWER))
+        )
+        rows = build_inbox_rows([payload], ["/messaging/thread/2-a/"], VIEWER)
+        assert "participantsUnconfirmed" not in rows[0]
 
 
 class TestSalesNavigatorMemberId:
@@ -344,3 +358,58 @@ class TestTool:
         extractor.get_sales_navigator_inbox.assert_not_awaited()
         assert set(result["section_errors"]) == {"linkedin", "sales_navigator"}
         assert result["conversations"] == []
+
+    async def test_a_restriction_on_the_first_read_skips_the_second(self, mock_context):
+        extractor = MagicMock()
+        extractor.get_inbox = AsyncMock(side_effect=AccountRestrictedError())
+        extractor.get_sales_navigator_inbox = AsyncMock(return_value=SN_RESULT)
+        result = await (await _tool_fn())(mock_context, extractor=extractor)
+        extractor.get_sales_navigator_inbox.assert_not_awaited()
+        errors = result["section_errors"]
+        assert errors["linkedin"]["error_type"] == "AccountRestrictedError"
+        assert errors["sales_navigator"]["error_type"] == "AccountRestrictedError"
+
+    async def test_a_cooldown_on_the_first_read_skips_the_second(self, mock_context):
+        extractor = MagicMock()
+        extractor.get_inbox = AsyncMock(side_effect=_cooldown())
+        extractor.get_sales_navigator_inbox = AsyncMock(return_value=SN_RESULT)
+        result = await (await _tool_fn())(mock_context, extractor=extractor)
+        extractor.get_sales_navigator_inbox.assert_not_awaited()
+        assert result["section_errors"]["sales_navigator"]["error_type"] == (
+            "account_cooldown"
+        )
+
+    async def test_a_cooldown_begun_by_the_first_read_skips_the_second(
+        self, mock_context, monkeypatch
+    ):
+        resume = datetime.now(UTC) + timedelta(minutes=30)
+        monkeypatch.setattr(
+            "linkedin_mcp_server.tools.unified_inbox.cooldown_resume_at",
+            lambda store, now: resume,
+        )
+        extractor = MagicMock()
+        extractor.get_inbox = AsyncMock(return_value=LI_RESULT)
+        extractor.get_sales_navigator_inbox = AsyncMock(return_value=SN_RESULT)
+        result = await (await _tool_fn())(mock_context, extractor=extractor)
+        extractor.get_sales_navigator_inbox.assert_not_awaited()
+        assert [row["id"] for row in result["conversations"]] == ["2-li"]
+        error = result["section_errors"]["sales_navigator"]
+        assert error["error_type"] == "account_cooldown"
+        assert error["resume_at"] == resume.isoformat(timespec="seconds")
+
+    async def test_a_cooldown_on_the_second_read_keeps_the_first(self, mock_context):
+        extractor = MagicMock()
+        extractor.get_inbox = AsyncMock(return_value=LI_RESULT)
+        extractor.get_sales_navigator_inbox = AsyncMock(side_effect=_cooldown())
+        result = await (await _tool_fn())(mock_context, extractor=extractor)
+        assert [row["id"] for row in result["conversations"]] == ["2-li"]
+        assert result["section_errors"]["sales_navigator"]["error_type"] == (
+            "account_cooldown"
+        )
+        extractor.get_sales_navigator_inbox.assert_awaited_once()
+
+
+def _cooldown() -> AccountCooldownError:
+    return AccountCooldownError(
+        datetime.now(UTC) + timedelta(minutes=30), reason="synthetic pause"
+    )

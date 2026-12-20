@@ -624,7 +624,7 @@ _FSD_PROFILE_PREFIX = "urn:li:fsd_profile:"
 _PROFILE_ID_RE = re.compile(r"AC[A-Za-z0-9_-]{8,78}")
 _PARTICIPANT_IDENTITY_KEYS = ("entityUrn", "backendUrn", "hostIdentityUrn")
 
-InboxViewerCheck = Literal["mailbox_names_several", "viewer_unknown"]
+InboxViewerCheck = Literal["mailbox_names_several", "mailbox_missing"]
 
 
 class InboxParticipant(TypedDict):
@@ -636,13 +636,19 @@ class InboxParticipant(TypedDict):
 
 
 class InboxRow(TypedDict):
-    """One conversation row of get_inbox / search_conversations."""
+    """One conversation row of get_inbox / search_conversations.
+
+    ``participantsUnconfirmed`` is set when the row could not prove by id that
+    its participants leave out the signed-in member: a member participant
+    without an id was dropped, or no participant was the viewer.
+    """
 
     id: str
     participants: list[InboxParticipant]
     lastActivityAt: str | None
     read: bool | None
     preview: str | None
+    participantsUnconfirmed: NotRequired[bool]
 
 
 def profile_id_from_urn(value: Any) -> str | None:
@@ -695,13 +701,15 @@ def member_id_from_profile_id(profile_id: str | None) -> int | None:
 
 
 def inbox_viewer(
-    mailbox_urns: Iterable[str], conversations: Iterable[dict[str, Any]]
+    mailbox_urns: Iterable[str],
 ) -> tuple[str | None, InboxViewerCheck | None]:
     """The signed-in member's profile id, decided by id and never by name.
 
     The page names its own mailbox (``mailboxUrn``) in every conversations
-    request; that is the answer when it names exactly one profile. Without it,
-    the one profile present in every conversation (at least two of them) is.
+    request; that is the answer when it names exactly one profile. Nothing
+    else is: without a mailbox the viewer is unknown and the caller withholds
+    the rows, because a guess that lands on another member would return the
+    signed-in user as a contact.
     """
     mailbox = {
         profile_id
@@ -712,24 +720,7 @@ def inbox_viewer(
         return None, "mailbox_names_several"
     if mailbox:
         return next(iter(mailbox)), None
-    shared: set[str] | None = None
-    threads = 0
-    for item in conversations:
-        participants = item.get("conversationParticipants")
-        if not isinstance(participants, list):
-            continue
-        ids = {
-            profile_id
-            for participant in participants
-            if (profile_id := participant_profile_id(participant)) is not None
-        }
-        if not ids:
-            continue
-        threads += 1
-        shared = ids if shared is None else shared & ids
-    if threads >= 2 and shared is not None and len(shared) == 1:
-        return next(iter(shared)), None
-    return None, "viewer_unknown"
+    return None, "mailbox_missing"
 
 
 def _inbox_participant(participant: Any) -> InboxParticipant | None:
@@ -759,20 +750,29 @@ def build_inbox_rows(
         if item is None:
             continue
         raw = item.get("conversationParticipants")
-        participants = [
-            parsed
-            for participant in (raw if isinstance(raw, list) else [])
-            if (parsed := _inbox_participant(participant)) is not None
-            and parsed["profileId"] != viewer
-        ]
+        participants: list[InboxParticipant] = []
+        unconfirmed = False
+        names_viewer = False
+        for participant in raw if isinstance(raw, list) else []:
+            parsed = _inbox_participant(participant)
+            if parsed is None:
+                continue
+            if parsed["profileId"] is None:
+                # Without an id it may be the signed-in member under any name.
+                unconfirmed = True
+            elif parsed["profileId"] == viewer:
+                names_viewer = True
+            else:
+                participants.append(parsed)
         read = item.get("read")
-        rows.append(
-            {
-                "id": path.removeprefix("/messaging/thread/").removesuffix("/"),
-                "participants": participants,
-                "lastActivityAt": provider_timestamp(item.get("lastActivityAt")),
-                "read": read if isinstance(read, bool) else None,
-                "preview": _last_message_preview(item) or None,
-            }
-        )
+        row: InboxRow = {
+            "id": path.removeprefix("/messaging/thread/").removesuffix("/"),
+            "participants": participants,
+            "lastActivityAt": provider_timestamp(item.get("lastActivityAt")),
+            "read": read if isinstance(read, bool) else None,
+            "preview": _last_message_preview(item) or None,
+        }
+        if unconfirmed or not names_viewer:
+            row["participantsUnconfirmed"] = True
+        rows.append(row)
     return rows
