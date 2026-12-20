@@ -30,6 +30,7 @@ class SalesNavigatorCapture(ApiResponseCapture[SnCall]):
         self._resources = resources
         super().__init__(page)
         self.structure.want(resources)
+        # Not via _extra_listeners: subclasses override it without super().
         self._listeners += (
             ("request", self._on_request_sent),
             ("requestfailed", self._on_request_failed),

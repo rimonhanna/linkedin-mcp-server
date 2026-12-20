@@ -175,8 +175,10 @@ class ApiResponseCapture(Generic[_C]):
         (an optional request the page may not make): no throttle evidence.
         A callable decides once the wait has timed out, from what arrived.
         ``wanted`` names the resources the predicate looks for, so a failure's
-        notes show every response of theirs.
+        notes show every response of theirs, and only their unanswered
+        requests excuse a miss; without it any unanswered request does.
         """
+        wanted = frozenset(wanted)
         self.structure.want(wanted)
         self._event.clear()
         try:
@@ -190,7 +192,7 @@ class ApiResponseCapture(Generic[_C]):
         except TimeoutError as exc:
             seen = ", ".join(sorted(self.seen_resources)) or "none"
             logger.warning("No matching %s response; seen: %s", self.label, seen)
-            if self._unanswered:
+            if self._awaiting(wanted):
                 # The data request went out and is still unanswered: a slow
                 # proxy, not a refusal, so no throttle evidence.
                 logger.warning("%s data request sent but not yet answered", self.label)
@@ -202,6 +204,15 @@ class ApiResponseCapture(Generic[_C]):
                 f"{self.label} did not return the expected data in time "
                 f"(responses seen: {seen})."
             ) from exc
+
+    def _awaiting(self, wanted: frozenset[str]) -> bool:
+        if not wanted:
+            return bool(self._unanswered)
+        return any(
+            (call := self._parse_request(request)) is not None
+            and call.resource in wanted
+            for request in self._unanswered.values()
+        )
 
     async def settle(self, timeout: float = 1.0) -> None:
         """Let response reads already emitted by the browser finish parsing."""

@@ -159,6 +159,21 @@ async def test_a_sent_data_request_left_unanswered_notes_no_throttle(mock_page):
     signal.assert_not_called()
 
 
+async def test_an_unanswered_request_for_another_resource_still_notes_half_a_throttle(
+    mock_page,
+):
+    with patch.object(capture_module, "note_throttle_signal") as signal:
+        async with _Tracking(mock_page) as capture:
+            _send(mock_page, _response("exampleBoot"))
+            with pytest.raises(LinkedInScraperException):
+                await capture.wait_for(
+                    lambda r: r.call.resource == "exampleItems",
+                    timeout=0.05,
+                    wanted=("exampleItems",),
+                )
+    signal.assert_called_once_with("payload_timeout", half=True)
+
+
 async def test_an_answered_request_still_notes_half_a_throttle(mock_page):
     boot = _response("exampleBoot", {})
     with patch.object(capture_module, "note_throttle_signal") as signal:

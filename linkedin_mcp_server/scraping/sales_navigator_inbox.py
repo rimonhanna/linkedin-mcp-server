@@ -394,7 +394,12 @@ class SalesNavigatorInboxReader:
     ) -> None:
         try:
             await self._sales_navigator._open(
-                capture, url, expected_path=_INBOX_PATH, ready=ready, refused=refused
+                capture,
+                url,
+                expected_path=_INBOX_PATH,
+                ready=ready,
+                refused=refused,
+                wanted=(THREADS,),
             )
         except LinkedInScraperException as exc:
             if capture.inbox_refused():

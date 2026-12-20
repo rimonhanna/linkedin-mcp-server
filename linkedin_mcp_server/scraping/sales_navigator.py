@@ -341,6 +341,7 @@ class SalesNavigatorReader:
         ready: Callable[[SnResponse], bool],
         refused: _Refusal | None = None,
         required: bool = True,
+        wanted: tuple[str, ...] = (),
     ) -> SnResponse | None:
         """Load ``url`` (one charged page load) and wait for its data.
 
@@ -370,7 +371,9 @@ class SalesNavigatorReader:
             return answered(response) or _seat_refused(response)
 
         try:
-            response = await capture.wait_for(done, timeout=_READY_TIMEOUT)
+            response = await capture.wait_for(
+                done, timeout=_READY_TIMEOUT, wanted=wanted
+            )
             if _seat_refused(response):
                 # A refusal the app recovers from ends with the data; a real
                 # one is no evidence of a throttle.
@@ -380,7 +383,9 @@ class SalesNavigatorReader:
             if refused is not None and refused.refuses(response):
                 await capture.settle()
                 if not refused.stands(capture.responses):
-                    response = await capture.wait_for(ready, timeout=_READY_TIMEOUT)
+                    response = await capture.wait_for(
+                        ready, timeout=_READY_TIMEOUT, wanted=wanted
+                    )
         except LinkedInScraperException as exc:
             await capture.settle()
             seat = _seat_refusal(capture.responses)
