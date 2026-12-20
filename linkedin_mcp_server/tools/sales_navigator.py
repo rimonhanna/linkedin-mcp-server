@@ -11,6 +11,7 @@ import time
 from typing import Annotated, Any, NotRequired, TypedDict
 
 from fastmcp import Context, FastMCP
+from fastmcp.apps import AppConfig
 from fastmcp.exceptions import ToolError
 from pydantic import Field
 
@@ -37,6 +38,7 @@ from linkedin_mcp_server.scraping.search_urls import (
 )
 from linkedin_mcp_server.tools.enrichment import DEADLINE_FRACTION
 from linkedin_mcp_server.tools.person import StrList
+from linkedin_mcp_server.ui import CARD_URI
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +72,7 @@ def register_sales_navigator_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"sales_navigator", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def search_sales_navigator_accounts(
         ctx: Context,
@@ -202,6 +205,7 @@ def register_sales_navigator_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"sales_navigator", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def search_sales_navigator_leads(
         ctx: Context,
@@ -512,6 +516,7 @@ def register_sales_navigator_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"sales_navigator", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def get_sales_navigator_account_list(
         list_id: str,
@@ -646,6 +651,7 @@ def register_sales_navigator_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"sales_navigator", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def get_sales_navigator_lead_list(
         list_id: str,
