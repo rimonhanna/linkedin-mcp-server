@@ -171,7 +171,8 @@ All 61 tools. Read tools only read; write tools are marked **write** and most ne
 
 | Tool | Description |
 |------|-------------|
-| `get_inbox` | Recent conversations, without changing read state |
+| `get_inbox` | Recent conversations, without changing read state; adds structured `conversations` rows with participant ids |
+| `get_unified_inbox` | LinkedIn and Sales Navigator conversations (up to 100 from each) in one list, newest first; a person's threads are grouped only when the member id matches, never by name. A missing SN seat is reported and the LinkedIn rows still returned |
 | `get_conversation` | One conversation by username or thread id, without marking it read; adds a structured `conversation` object |
 | `search_conversations` | Search messages by keyword, without changing read state |
 | `send_message` | **write** New message to a member (may open a separate DM; use `reply_to_conversation` for an existing thread) |

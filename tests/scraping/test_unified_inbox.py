@@ -321,7 +321,8 @@ class TestTool:
         assert [row["id"] for row in result["conversations"]] == ["2-sn"]
         assert result["section_errors"]["linkedin"]["error_message"] == "broken"
         extractor.get_inbox.assert_awaited_once_with(limit=5)
-        assert extractor.get_sales_navigator_inbox.await_args.args[:2] == (5, "all")
+        call = extractor.get_sales_navigator_inbox.await_args
+        assert call is not None and call.args[:2] == (5, "all")
 
     async def test_the_second_source_failing_keeps_the_first(self, mock_context):
         extractor = MagicMock()

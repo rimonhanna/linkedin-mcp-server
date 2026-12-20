@@ -116,6 +116,10 @@
       "description": "List recent conversations from the LinkedIn messaging inbox"
     },
     {
+      "name": "get_unified_inbox",
+      "description": "List recent LinkedIn and Sales Navigator conversations in one list, newest first, grouping a person's threads only by member id; unread stays unread (read-only)"
+    },
+    {
       "name": "get_conversation",
       "description": "Read a specific messaging conversation by thread ID or LinkedIn username"
     },
