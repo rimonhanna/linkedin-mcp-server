@@ -39,6 +39,7 @@
   details { border-top: 1px solid var(--line); padding: 6px 0; }
   summary { cursor: pointer; font-weight: 600; text-transform: capitalize; }
   pre { white-space: pre-wrap; word-wrap: break-word; font: inherit; margin: 6px 0 0; color: var(--fg); }
+  .more { margin-top: 6px; background: none; border: 1px solid var(--line); color: var(--accent); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
   .warn { color: var(--fg2); font-size: 12px; margin-top: 8px; }
   .empty { color: var(--fg2); }
 </style>
@@ -140,7 +141,17 @@
       const block = el("details");
       if (name === main) block.open = true;
       block.append(el("summary", {}, name.replace(/_/g, " ")));
-      block.append(el("pre", {}, String(sections[name] || "")));
+      // ponytail: blank lines and lone separators only; no text-based noise
+      // filtering, which would be locale-dependent.
+      const body = String(sections[name] || "").split("\n").map((l) => l.trim()).filter((l) => l && l !== "·");
+      const limit = 12;
+      const pre = el("pre", {}, body.slice(0, limit).join("\n"));
+      block.append(pre);
+      if (body.length > limit) {
+        const more = el("button", { class: "more", type: "button" }, "Show all " + body.length + " lines");
+        more.addEventListener("click", () => { pre.textContent = body.join("\n"); more.remove(); reportSize(); });
+        block.append(more);
+      }
       root.append(block);
     }
     if (!names.length && data.text) root.append(el("pre", {}, String(data.text)));
