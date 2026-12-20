@@ -145,6 +145,7 @@ def test_main_interactive_prompts_when_transport_not_explicit(
         port=config.server.port,
         path=config.server.path,
         host_origin_protection=True,
+        stateless_http=True,
     )
     assert config.server.transport == "streamable-http"
 
@@ -253,6 +254,7 @@ def test_main_streamable_http_passes_host_port_path(
         port=8123,
         path="/custom-mcp",
         host_origin_protection=True,
+        stateless_http=True,
     )
     captured = capsys.readouterr()
     assert captured.out == ""
@@ -286,6 +288,30 @@ def test_main_streamable_http_enables_host_and_origin_validation(
 
     assert mcp.run.call_args.kwargs["host_origin_protection"] is True
     assert "allowed_hosts" not in mcp.run.call_args.kwargs
+
+
+def test_main_streamable_http_runs_stateless(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A restart must leave no session id for a client to hold.
+
+    claude.ai's MCP Apps view reused a pre-restart ``Mcp-Session-Id``, got 404
+    and never re-initialized; stateless answers any id.
+    """
+    config = _make_config(
+        is_interactive=False,
+        transport="streamable-http",
+        transport_explicitly_set=True,
+    )
+    _patch_main_dependencies(monkeypatch, config)
+    mcp = MagicMock()
+    monkeypatch.setattr(
+        "linkedin_mcp_server.cli_main.create_mcp_server", lambda **_kwargs: mcp
+    )
+
+    cli_main.main([])
+
+    assert mcp.run.call_args.kwargs["stateless_http"] is True
 
 
 def test_main_passes_configured_tool_timeout_to_factory(

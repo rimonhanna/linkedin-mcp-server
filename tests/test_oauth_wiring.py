@@ -63,6 +63,7 @@ def _app(mcp: FastMCP, run: dict):
     return mcp.http_app(
         path=run["path"],
         host_origin_protection=True,
+        stateless_http=run["stateless_http"],
         allowed_origins=run.get("allowed_origins"),
     )
 
