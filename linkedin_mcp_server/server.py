@@ -78,6 +78,7 @@ from linkedin_mcp_server.tools.sales_navigator_lists import (
 from linkedin_mcp_server.tools.sales_navigator_saved_search import (
     register_sales_navigator_saved_search_tools,
 )
+from linkedin_mcp_server.ui import register_ui_resources
 
 if TYPE_CHECKING:
     from linkedin_mcp_server.daemon_proxy import DaemonProxyBackend
@@ -380,6 +381,10 @@ def create_mcp_server(
         # 3.4.4 — `tools/list` returned `[]` and the call that followed failed as
         # an unknown tool. A transport failure has to look like one.
         mcp.provider_error_strategy = "raise"
+
+    # Every role, a proxy included: the card is static HTML, so a proxy serves
+    # its own copy rather than forwarding the read to an owner.
+    register_ui_resources(mcp)
 
     # Every local registration below drives Chromium, so a proxy takes none of
     # them and serves the owner's through the provider above instead.

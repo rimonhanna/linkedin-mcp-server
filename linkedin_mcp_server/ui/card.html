@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LinkedIn result</title>
+<style>
+  /* The host's variables win when it sends them (ui/initialize hostContext);
+     these are the fallbacks. Nothing here loads from the network: the iframe's
+     default CSP is default-src 'none'. */
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, #ffffff);
+    --bg2: var(--color-background-secondary, #f4f4f5);
+    --fg: var(--color-text-primary, #18181b);
+    --fg2: var(--color-text-secondary, #52525b);
+    --line: var(--color-border-primary, #e4e4e7);
+    --accent: var(--color-text-info, #0a66c2);
+    --radius: var(--border-radius-lg, 10px);
+    --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: var(--color-background-primary, #18181b);
+    --bg2: var(--color-background-secondary, #27272a);
+    --fg: var(--color-text-primary, #f4f4f5);
+    --fg2: var(--color-text-secondary, #a1a1aa);
+    --line: var(--color-border-primary, #3f3f46);
+    --accent: var(--color-text-info, #70b5f9);
+  }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  body { font: 14px/1.45 var(--font); color: var(--fg); }
+  .card { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  h1 { font-size: 17px; margin: 0 0 2px; }
+  .sub { color: var(--fg2); margin: 0 0 10px; }
+  a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  a:hover { text-decoration: underline; }
+  details { border-top: 1px solid var(--line); padding: 6px 0; }
+  summary { cursor: pointer; font-weight: 600; text-transform: capitalize; }
+  pre { white-space: pre-wrap; word-wrap: break-word; font: inherit; margin: 6px 0 0; color: var(--fg); }
+  .more { margin-top: 6px; background: none; border: 1px solid var(--line); color: var(--accent); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .warn { color: var(--fg2); font-size: 12px; margin-top: 8px; }
+  .empty { color: var(--fg2); }
+</style>
+</head>
+<body>
+<div id="root" class="card"><p class="empty">Waiting for the result…</p></div>
+<script>
+(() => {
+  "use strict";
+  const PROTOCOL_VERSION = "2026-01-26";
+  const LINKEDIN = "https://www.linkedin.com";
+  const root = document.getElementById("root");
+  let nextId = 1;
+  const pending = new Map();
+
+  function send(message) { window.parent.postMessage(message, "*"); }
+  function notify(method, params) { send({ jsonrpc: "2.0", method, params: params || {} }); }
+  function request(method, params) {
+    const id = nextId++;
+    send({ jsonrpc: "2.0", id, method, params: params || {} });
+    return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+  }
+
+  function applyContext(ctx) {
+    if (!ctx) return;
+    if (ctx.theme) document.documentElement.dataset.theme = ctx.theme;
+    const vars = ctx.styles && ctx.styles.variables;
+    if (vars) {
+      for (const [name, value] of Object.entries(vars)) {
+        if (name.startsWith("--") && typeof value === "string") {
+          document.documentElement.style.setProperty(name, value);
+        }
+      }
+    }
+  }
+
+  // LinkedIn references are relative paths; only LinkedIn links are opened.
+  function absolute(url) {
+    if (typeof url !== "string" || !url) return null;
+    if (url.startsWith("/")) return LINKEDIN + url;
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === "https:" &&
+          (parsed.hostname === "linkedin.com" || parsed.hostname.endsWith(".linkedin.com"))) {
+        return parsed.href;
+      }
+    } catch (_) { /* not a URL */ }
+    return null;
+  }
+
+  function el(tag, attrs, text) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function link(url, text) {
+    const href = absolute(url);
+    if (!href) return el("span", {}, text);
+    const a = el("a", { href: href, title: href }, text);
+    a.addEventListener("click", (event) => {
+      event.preventDefault();
+      request("ui/open-link", { url: href }).catch(() => {});
+    });
+    return a;
+  }
+
+  function resultData(params) {
+    if (params && params.structuredContent && typeof params.structuredContent === "object") {
+      // A tool whose output is not an object gets wrapped as {result: ...}.
+      const sc = params.structuredContent;
+      return sc.sections || !sc.result ? sc : sc.result;
+    }
+    const text = ((params && params.content) || []).find((c) => c && c.type === "text");
+    if (!text) return null;
+    try { return JSON.parse(text.text); } catch (_) { return { text: text.text }; }
+  }
+
+  function render(data) {
+    root.replaceChildren();
+    if (!data || typeof data !== "object") {
+      root.append(el("p", { class: "empty" }, "No result to show."));
+      return;
+    }
+    const sections = data.sections && typeof data.sections === "object" ? data.sections : {};
+    const names = Object.keys(sections);
+    const main = names.includes("main_profile") ? "main_profile" : names[0];
+    const lines = main ? String(sections[main] || "").split("\n").map((l) => l.trim()).filter(Boolean) : [];
+    const title = lines[0] || (data.url ? String(data.url) : "LinkedIn result");
+    root.append(el("h1", {}, title));
+    if (lines[1]) root.append(el("p", { class: "sub" }, lines[1]));
+    if (data.url) {
+      const p = el("p", { class: "sub" });
+      p.append(link(data.url, "Open on LinkedIn"));
+      root.append(p);
+    }
+    for (const name of names) {
+      const block = el("details");
+      if (name === main) block.open = true;
+      block.append(el("summary", {}, name.replace(/_/g, " ")));
+      // ponytail: blank lines and lone separators only; no text-based noise
+      // filtering, which would be locale-dependent.
+      const body = String(sections[name] || "").split("\n").map((l) => l.trim()).filter((l) => l && l !== "·");
+      const limit = 12;
+      const pre = el("pre", {}, body.slice(0, limit).join("\n"));
+      block.append(pre);
+      if (body.length > limit) {
+        const more = el("button", { class: "more", type: "button" }, "Show all " + body.length + " lines");
+        more.addEventListener("click", () => { pre.textContent = body.join("\n"); more.remove(); reportSize(); });
+        block.append(more);
+      }
+      root.append(block);
+    }
+    if (!names.length && data.text) root.append(el("pre", {}, String(data.text)));
+    const errors = data.section_errors && typeof data.section_errors === "object" ? Object.keys(data.section_errors) : [];
+    if (errors.length) root.append(el("p", { class: "warn" }, "Not read: " + errors.join(", ").replace(/_/g, " ")));
+    reportSize();
+  }
+
+  let lastHeight = 0;
+  function reportSize() {
+    const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    if (height === lastHeight) return;
+    lastHeight = height;
+    notify("ui/notifications/size-changed", { width: Math.ceil(document.documentElement.scrollWidth), height });
+  }
+  if (typeof ResizeObserver === "function") new ResizeObserver(reportSize).observe(document.body);
+  document.addEventListener("toggle", reportSize, true);
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== "2.0") return;
+    if (msg.id != null && pending.has(msg.id) && !msg.method) {
+      const waiter = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) waiter.reject(msg.error); else waiter.resolve(msg.result);
+      return;
+    }
+    switch (msg.method) {
+      case "ui/notifications/tool-result":
+        if (msg.params && msg.params.isError) {
+          root.replaceChildren(el("p", { class: "warn" }, "The tool reported an error:"));
+          const t = ((msg.params.content) || []).find((c) => c && c.type === "text");
+          root.append(el("pre", {}, t ? String(t.text) : ""));
+          reportSize();
+        } else {
+          render(resultData(msg.params));
+        }
+        break;
+      case "ui/notifications/tool-cancelled":
+        root.replaceChildren(el("p", { class: "empty" },
+          "Cancelled" + (msg.params && msg.params.reason ? ": " + String(msg.params.reason) : ".")));
+        reportSize();
+        break;
+      case "ping":
+        if (msg.id != null) send({ jsonrpc: "2.0", id: msg.id, result: {} });
+        break;
+      case "ui/notifications/host-context-changed":
+        applyContext(msg.params);
+        break;
+      case "ui/resource-teardown":
+        if (msg.id != null) send({ jsonrpc: "2.0", id: msg.id, result: {} });
+        break;
+      default:
+        // A request we do not handle still gets an answer, so the host never waits.
+        if (msg.id != null && msg.method) {
+          send({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Method not found" } });
+        }
+    }
+  });
+
+  request("ui/initialize", {
+    protocolVersion: PROTOCOL_VERSION,
+    appInfo: { name: "linkedin-mcp-card", version: "1.0.0" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+  }).then((result) => {
+    applyContext(result && result.hostContext);
+  }).catch(() => {}).finally(() => {
+    notify("ui/notifications/initialized");
+    reportSize();
+  });
+})();
+</script>
+</body>
+</html>
