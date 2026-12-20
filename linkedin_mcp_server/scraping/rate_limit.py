@@ -14,13 +14,15 @@ from email.utils import parsedate_to_datetime
 from collections.abc import Awaitable, Callable
 
 import logging
-import re
 
 from linkedin_mcp_server.config.loaders import EnvironmentKeys
 
-# The committed 429 and the redirect loop live in ``core.rate_limit_markers``,
-# where the auth probe can read them too; re-exported here for the navigator.
+# The committed 429, the refused one and the redirect loop live in
+# ``core.rate_limit_markers``, where the auth probe can read them too;
+# re-exported here for the navigator.
 from linkedin_mcp_server.core.rate_limit_markers import (
+    HTTP_STATUS_NAV_FAILURE as HTTP_STATUS_NAV_FAILURE,
+    HTTP_STATUS_ON_INTERSTITIAL as HTTP_STATUS_ON_INTERSTITIAL,
     HTTP_TOO_MANY_REQUESTS as HTTP_TOO_MANY_REQUESTS,
     REDIRECT_LOOP_NAV_FAILURE as REDIRECT_LOOP_NAV_FAILURE,
 )
@@ -42,30 +44,6 @@ RATE_LIMIT_RETRY_DELAY = 5.0
 # while capping the amplification at a constant. Default for
 # `RATE_LIMIT_RETRY_BUDGET`.
 RATE_LIMIT_RETRY_BUDGET = 2
-
-# A hard 429 never reaches `detect_rate_limit`, which reads a page that
-# loaded. Measured live: LinkedIn answers a throttled navigation with a 429
-# that Chromium refuses to commit, so `page.goto` raises
-# `net::ERR_HTTP_RESPONSE_CODE_FAILURE` and the tab shows Chromium's own
-# "This page isn't working / HTTP ERROR 429" interstitial instead of a
-# document. The net error token is the classifier because it is a Chromium
-# constant; the interstitial's prose is browser chrome and is translated, so
-# matching it would break the locale-independence rule.
-#
-# The token alone is NOT a 429. Chromium raises it for any response code the
-# navigation stack refuses, 404 and 403 and 5xx included, so treating it as a
-# rate limit on its own told a user who mistyped a username to wait five
-# minutes and skipped the not-found branch in `error_handler` entirely. It is
-# therefore only half the signal: the status has to be corroborated off the
-# interstitial before this is called a rate limit, and an uncorroborated
-# refusal is re-raised as the navigation error it already was.
-HTTP_STATUS_NAV_FAILURE = "ERR_HTTP_RESPONSE_CODE_FAILURE"
-
-# The status on Chromium's own error page, as digits. The words around it are
-# translated; the number is not, which is the whole reason to match on it
-# rather than on "too many requests". Bounded by a word boundary so a 429 in a
-# URL or a timestamp elsewhere on the page cannot stand in for the status.
-HTTP_STATUS_ON_INTERSTITIAL = re.compile(r"\b429\b")
 
 # Pause before a hard rate limit is reported, doubling per hit within one
 # scrape and jittered like every other deliberate pause here. Bounded well

@@ -274,6 +274,7 @@ class LinkedInExtractor:
         first_name: str | None = None,
         last_name: str | None = None,
         profile_language: str | list[str] | None = None,
+        deadline: float | None = None,
     ) -> dict[str, Any]:
         """Search for people and extract the results pages."""
         return await self._person.search_people(
@@ -289,6 +290,7 @@ class LinkedInExtractor:
             first_name=first_name,
             last_name=last_name,
             profile_language=profile_language,
+            deadline=deadline,
         )
 
     async def search_companies(

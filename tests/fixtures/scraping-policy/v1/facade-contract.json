@@ -186,7 +186,7 @@
       },
       "search_people": {
         "coroutine": true,
-        "signature": "(self, keywords: 'str | None' = None, location: 'str | None' = None, network: 'list[str] | None' = None, current_company: 'str | list[str] | None' = None, max_pages: 'int' = 1, *, title: 'str | None' = None, past_company: 'str | list[str] | None' = None, industry: 'str | list[str] | None' = None, school: 'str | None' = None, first_name: 'str | None' = None, last_name: 'str | None' = None, profile_language: 'str | list[str] | None' = None) -> 'dict[str, Any]'"
+        "signature": "(self, keywords: 'str | None' = None, location: 'str | None' = None, network: 'list[str] | None' = None, current_company: 'str | list[str] | None' = None, max_pages: 'int' = 1, *, title: 'str | None' = None, past_company: 'str | list[str] | None' = None, industry: 'str | list[str] | None' = None, school: 'str | None' = None, first_name: 'str | None' = None, last_name: 'str | None' = None, profile_language: 'str | list[str] | None' = None, deadline: 'float | None' = None) -> 'dict[str, Any]'"
       },
       "search_posts": {
         "coroutine": true,
@@ -2463,11 +2463,11 @@
                 }
               ],
               "default": null,
-              "description": "Optional location filter: a country or city name\n(e.g., \"Egypt\", \"United Arab Emirates\", \"Amsterdam\"). It is\nresolved to LinkedIn's numeric geo id through the site's own\nlocation dropdown, so free-text names actually filter. A name\nLinkedIn's dropdown does not recognize raises an error rather\nthan silently returning worldwide results."
+              "description": "Optional location filter: LinkedIn's numeric geo id\n(e.g. \"103644278\" for the United States, or\n\"urn:li:geo:103644278\") or a country or city name (e.g.\n\"Egypt\", \"Amsterdam\"). Prefer the id: it is used as given,\nwhile a name costs a lookup through the site's own location\ndropdown, and that lookup is the step that fails. A name the\ndropdown does not recognize raises an error rather than\nsilently returning worldwide results."
             },
             "max_pages": {
               "default": 1,
-              "description": "Number of result pages to load, 1-10 (default 1).\nLinkedIn returns 10 people per page, so max_pages=10 yields up\nto 100. Pagination stops early once a page adds no new people.\nRaise this when you need more than a top-10 sample -- e.g.\nenumerating 1st-degree connections in a region with\nnetwork=[\"F\"].",
+              "description": "Number of result pages to load, 1-10 (default 1).\nLinkedIn returns 10 people per page. Pages are paced, so keep\nthis to 3-5 per call and split a larger search into several\ncalls. Pagination stops early once a page adds no new people,\nand before a page that would not finish inside the tool's\ntime limit: the pages read so far are returned with\npagination.reason \"time_budget\".",
               "maximum": 10,
               "minimum": 1,
               "type": "integer"
@@ -2695,7 +2695,7 @@
                 }
               ],
               "default": null,
-              "description": "One or a list of headquarters locations, numeric geo\nids, urn:li:geo URNs or names."
+              "description": "One or a list of headquarters locations, numeric geo\nids (such as 103644278, United States), urn:li:geo URNs or\nnames. Geo ids are fastest and most reliable; a name costs a\nlookup navigation each, which can fail."
             },
             "industry": {
               "anyOf": [
@@ -2843,7 +2843,7 @@
                 }
               ],
               "default": null,
-              "description": "One or a list of current companies, numeric\ncompany ids, urn:li:organization URNs or names."
+              "description": "One or a list of current companies, numeric\ncompany ids, urn:li:organization URNs, /company/<slug>/ URLs\nor names. Numeric ids are fastest and most reliable; a name\nor URL costs a lookup navigation each, which can fail."
             },
             "exclude_current_company": {
               "anyOf": [
@@ -2960,7 +2960,7 @@
                 }
               ],
               "default": null,
-              "description": "One or a list of locations, numeric geo ids,\nurn:li:geo URNs or names: where the lead is."
+              "description": "One or a list of locations, numeric geo ids (such as\n103644278, United States), urn:li:geo URNs or names: where the\nlead is. Geo ids are fastest and most reliable; a name costs a\nlookup navigation each, which can fail."
             },
             "network": {
               "anyOf": [

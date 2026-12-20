@@ -884,6 +884,26 @@ class TestBarrierConfirmed:
         assert cooldown.last_signal["signal"] == "http_429"
 
     @pytest.mark.asyncio
+    async def test_a_refused_429_on_the_second_look_is_a_rate_limit(self, tmp_path):
+        # Chromium refuses to commit the 429 and leaves its own error page.
+        page = _reprobe_page()
+        page.goto = AsyncMock(
+            side_effect=Exception("Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE")
+        )
+        page.evaluate = AsyncMock(return_value="HTTP ERROR 429")
+        detect = AsyncMock(return_value="auth blocker URL: /checkpoint/lg/x")
+
+        with pytest.raises(RateLimitError):
+            await barrier_confirmed(
+                page, "auth blocker URL: /checkpoint/lg/x", detect=detect
+            )
+
+        detect.assert_not_awaited()
+        cooldown = read_account_cooldown(JobStore(tmp_path / "jobs"))
+        assert cooldown.last_signal is not None
+        assert cooldown.last_signal["signal"] == "http_429"
+
+    @pytest.mark.asyncio
     async def test_a_redirect_loop_on_the_second_look_is_throttling(self):
         page = _reprobe_page()
         page.goto = AsyncMock(side_effect=Exception("net::ERR_TOO_MANY_REDIRECTS"))

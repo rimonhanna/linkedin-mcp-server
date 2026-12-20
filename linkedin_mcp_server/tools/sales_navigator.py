@@ -114,7 +114,9 @@ def register_sales_navigator_tools(
             exclude_industry: Industries whose accounts are left out, numeric
                 ids or names.
             hq_location: One or a list of headquarters locations, numeric geo
-                ids, urn:li:geo URNs or names.
+                ids (such as 103644278, United States), urn:li:geo URNs or
+                names. Geo ids are fastest and most reliable; a name costs a
+                lookup navigation each, which can fail.
             size: One or a list of company headcount buckets or facet letters
                 (A to I).
             headcount_growth_min: Minimum headcount growth, percent.
@@ -263,11 +265,15 @@ def register_sales_navigator_tools(
                 experienced_manager, director, vice_president, cxo,
                 owner_partner.
             current_company: One or a list of current companies, numeric
-                company ids, urn:li:organization URNs or names.
+                company ids, urn:li:organization URNs, /company/<slug>/ URLs
+                or names. Numeric ids are fastest and most reliable; a name
+                or URL costs a lookup navigation each, which can fail.
             exclude_current_company: Companies whose current employees are
                 left out, in the same forms as current_company.
-            location: One or a list of locations, numeric geo ids,
-                urn:li:geo URNs or names: where the lead is.
+            location: One or a list of locations, numeric geo ids (such as
+                103644278, United States), urn:li:geo URNs or names: where the
+                lead is. Geo ids are fastest and most reliable; a name costs a
+                lookup navigation each, which can fail.
             company_hq_location: Headquarters locations of the lead's current
                 company, in the same forms as location (Sales Navigator's
                 "Company headquarters location" filter).

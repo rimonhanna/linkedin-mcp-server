@@ -562,18 +562,21 @@ class PersonScraper:
         first_name: str | None = None,
         last_name: str | None = None,
         profile_language: str | list[str] | None = None,
+        deadline: float | None = None,
     ) -> dict[str, Any]:
         """Search for people and extract the results pages.
 
         Args:
             keywords: Free-text query ("software engineer", "recruiter at Google").
                 Optional when at least one other facet is given.
-            location: Optional location filter, a free-text country or city name
-                ("Egypt", "United Arab Emirates", "Amsterdam"). It is resolved to
-                LinkedIn's numeric geo id via the site's own location dropdown
-                (see ``FacetResolver.resolve_geo_urn``); a name the dropdown
-                does not recognize raises ``FilterValidationError`` rather than
-                silently returning worldwide results.
+            location: Optional location filter, a numeric geo id
+                (``"103644278"``) or ``urn:li:geo:<id>``, used as given, or a
+                free-text country or city name ("Egypt", "Amsterdam"). A name
+                is resolved to LinkedIn's numeric geo id via the site's own
+                location dropdown (see ``FacetResolver.resolve_geo_urn``); a
+                name the dropdown does not recognize raises
+                ``FilterValidationError`` rather than silently returning
+                worldwide results.
             network: Optional connection-degree filter. Each element is one of
                 ``"F"`` (1st-degree), ``"S"`` (2nd-degree), ``"O"`` (3rd-degree
                 and beyond). Example: ``["F"]`` to only return 1st-degree
@@ -592,6 +595,8 @@ class PersonScraper:
             max_pages: Maximum result pages to load (LinkedIn returns 10 people
                 per page). Stops early once a page adds no new people, so
                 over-requesting is harmless. Default 1 (previous behavior).
+            deadline: Optional ``time.monotonic()`` value after which no
+                further page is started (see ``paginate_search``).
             title: Optional current-title filter, free text
                 (``titleFreeText``). Measured live as ignored by the SDUI
                 results page; a title in ``keywords`` as a quoted phrase
@@ -618,6 +623,9 @@ class PersonScraper:
             row per card parsed from each page's text
             (``search_parse.parse_people_cards``), deduped by URL, and
             ``result_count`` the first page's "About N results" header or None.
+            ``pagination: {pages_fetched, reason}`` says why paging stopped
+            (``complete``, ``max_pages`` or ``time_budget``); absent when a
+            failure stopped it, which ``section_errors`` then explains.
         """
         # Every pure check runs before any navigation, so a typo in one facet
         # never costs the company lookup another facet would have paid for.
@@ -649,16 +657,20 @@ class PersonScraper:
         past_ids = [await self._facets.resolve_company_urn(c) for c in past_companies]
         geo_id: str | None = None
         if location:
-            # LinkedIn ignores a free-text location=; resolve it to the numeric
-            # geoUrn its own dropdown produces, or fail loudly rather than
-            # silently returning an unfiltered (worldwide) result set.
-            geo_id = await self._facets.resolve_geo_urn(location)
-            if not geo_id:
-                raise FilterValidationError(
-                    f"Could not resolve location {location!r} to a LinkedIn "
-                    f"region. Use a country or city name as it appears in "
-                    f"LinkedIn's location dropdown."
-                )
+            geo_id = location.removeprefix("urn:li:geo:")
+            if not (geo_id.isascii() and geo_id.isdigit()):
+                # LinkedIn ignores a free-text location=; resolve it to the
+                # numeric geoUrn its own dropdown produces, or fail loudly
+                # rather than silently returning an unfiltered (worldwide)
+                # result set.
+                geo_id = await self._facets.resolve_geo_urn(location)
+                if not geo_id:
+                    raise FilterValidationError(
+                        f"Could not resolve location {location!r} to a LinkedIn "
+                        f"region. Use a country or city name as it appears in "
+                        f"LinkedIn's location dropdown, or pass its numeric "
+                        f"geo id instead (e.g. 103644278 for the United States)."
+                    )
 
         base_url = build_people_search_url(
             keywords,
@@ -684,6 +696,7 @@ class PersonScraper:
             kind="person",
             max_pages=max_pages,
             pace_first=self._facets.navigated,
+            deadline=deadline,
         )
 
         people, result_count = search_rows(parse_people_cards, paged.pages, "person")
@@ -701,4 +714,9 @@ class PersonScraper:
             }
         if paged.section_errors:
             result["section_errors"] = paged.section_errors
+        if paged.stop_reason is not None:
+            result["pagination"] = {
+                "pages_fetched": len(paged.pages),
+                "reason": paged.stop_reason,
+            }
         return result

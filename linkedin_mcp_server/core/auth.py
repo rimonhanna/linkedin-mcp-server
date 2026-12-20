@@ -29,7 +29,12 @@ from .proxy_errors import (
     raise_if_proxy_error,
     redact_proxy_credentials,
 )
-from .rate_limit_markers import HTTP_TOO_MANY_REQUESTS, REDIRECT_LOOP_NAV_FAILURE
+from .rate_limit_markers import (
+    HTTP_STATUS_NAV_FAILURE,
+    HTTP_TOO_MANY_REQUESTS,
+    REDIRECT_LOOP_NAV_FAILURE,
+    refusal_shows_429,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -458,6 +463,22 @@ async def barrier_confirmed(
                 f"/feed/ re-probe ended in a redirect loop ({load_error}), "
                 f"which LinkedIn uses to throttle. The saved LinkedIn session "
                 f"was not changed."
+            ) from exc
+        if HTTP_STATUS_NAV_FAILURE in str(exc):
+            # LinkedIn answered with a status Chromium would not commit, so
+            # the tab holds Chromium's error page and no barrier can be read.
+            if await refusal_shows_429(page):
+                from linkedin_mcp_server.pacing import note_throttle_signal
+
+                note_throttle_signal("http_429")
+                raise RateLimitError(
+                    "LinkedIn rate-limited /feed/ (HTTP 429) while re-checking "
+                    "an auth barrier. The saved LinkedIn session was not "
+                    "changed; wait before retrying."
+                ) from exc
+            raise NetworkError(
+                f"LinkedIn refused the /feed/ re-probe ({load_error}). The "
+                f"saved LinkedIn session was not changed."
             ) from exc
         # A failed load still leaves a URL behind, and a barrier on it is
         # evidence; a load that fails without one is not.

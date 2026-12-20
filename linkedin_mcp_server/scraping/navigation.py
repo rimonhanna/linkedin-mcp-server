@@ -29,6 +29,7 @@ from linkedin_mcp_server.core.exceptions import (
     TransientBarrierError,
 )
 from linkedin_mcp_server.core.humanize import humanize_after_nav
+from linkedin_mcp_server.core.rate_limit_markers import refusal_shows_429
 from linkedin_mcp_server.core.proxy_errors import (
     raise_if_proxy_error,
     redact_proxy_credentials,
@@ -44,7 +45,6 @@ from linkedin_mcp_server.privacy import (
 )
 from linkedin_mcp_server.scraping.rate_limit import (
     HTTP_STATUS_NAV_FAILURE,
-    HTTP_STATUS_ON_INTERSTITIAL,
     HTTP_TOO_MANY_REQUESTS,
     REDIRECT_LOOP_NAV_FAILURE,
     rate_limit_backoff_delay,
@@ -244,13 +244,7 @@ class PageNavigator:
         Fails closed: a body that cannot be read is not evidence of a rate
         limit, and the caller re-raises the navigation error instead.
         """
-        try:
-            body = await self._session.page.evaluate(
-                "() => document.body?.innerText || ''"
-            )
-        except Exception:
-            return False
-        return bool(HTTP_STATUS_ON_INTERSTITIAL.search(str(body)))
+        return await refusal_shows_429(self._session.page)
 
     async def _rate_limit_error(
         self, url: str, *, retry_after: int | None

@@ -1469,6 +1469,53 @@ class TestAmbiguousProxyFailureKeepsTheSession:
         assert not isinstance(excinfo.value, ProxyConnectionError)
 
     @pytest.mark.asyncio
+    async def test_a_refused_429_under_a_proxy_is_a_rate_limit(
+        self, monkeypatch, tmp_path
+    ):
+        # Issue #278: LinkedIn's 429, which Chromium refuses to commit, was
+        # reported as an unreachable proxy and no cooldown was written.
+        browser_module.get_config().browser.proxy_server = "http://gate.example:7000"
+        monkeypatch.setattr(
+            "linkedin_mcp_server.config.get_config", browser_module.get_config
+        )
+        browser = _make_mock_browser()
+        browser.page.url = "chrome-error://chromewebdata/"
+        browser.page.goto = AsyncMock(
+            side_effect=Exception(
+                "Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at "
+                "https://www.linkedin.com/feed/"
+            )
+        )
+        browser.page.evaluate = AsyncMock(return_value="HTTP ERROR 429")
+
+        with pytest.raises(RateLimitError):
+            await _feed_auth_succeeds(browser)
+
+        cooldown = read_account_cooldown(JobStore(tmp_path / "jobs"))
+        assert cooldown.last_signal is not None
+        assert cooldown.last_signal["signal"] == "http_429"
+
+    @pytest.mark.asyncio
+    async def test_another_refused_status_under_a_proxy_is_not_a_proxy_error(
+        self, monkeypatch, tmp_path
+    ):
+        browser_module.get_config().browser.proxy_server = "http://gate.example:7000"
+        monkeypatch.setattr(
+            "linkedin_mcp_server.config.get_config", browser_module.get_config
+        )
+        browser = _make_mock_browser()
+        browser.page.url = "chrome-error://chromewebdata/"
+        browser.page.goto = AsyncMock(
+            side_effect=Exception("Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE")
+        )
+        browser.page.evaluate = AsyncMock(return_value="HTTP ERROR 502")
+
+        with pytest.raises(NetworkError, match="LinkedIn refused") as excinfo:
+            await _feed_auth_succeeds(browser)
+        assert not isinstance(excinfo.value, ProxyConnectionError)
+        assert read_account_cooldown(JobStore(tmp_path / "jobs")).last_signal is None
+
+    @pytest.mark.asyncio
     async def test_an_auth_barrier_under_a_proxy_still_reports_false(self, monkeypatch):
         # A barrier means a page loaded and LinkedIn refused it, which is real
         # evidence about the session, so the proxy must not mask it.
