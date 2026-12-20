@@ -18,8 +18,10 @@ from typing import Any, TypeVar
 
 from linkedin_mcp_server.common_utils import harden_linkedin_tree, secure_mkdir
 from linkedin_mcp_server.core.rate_limit_markers import (
+    HTTP_STATUS_NAV_FAILURE,
     HTTP_TOO_MANY_REQUESTS,
     REDIRECT_LOOP_NAV_FAILURE,
+    refusal_shows_429,
 )
 from linkedin_mcp_server.core import (
     AUTH_COOKIE_NAMES,
@@ -310,6 +312,28 @@ async def _feed_auth_succeeds(
         # resolve. The goto is already wrapped; this covers a raw driver error
         # from the other awaits in the try.
         raise_if_proxy_error(exc)
+        if HTTP_STATUS_NAV_FAILURE in str(exc):
+            # LinkedIn answered, so the proxy delivered the request: this must
+            # not reach `raise_if_proxy_configured` below, which reported a 429
+            # as an unreachable proxy and wrote no cooldown. Ahead of the
+            # remember-me wait, because the tab holds Chromium's error page.
+            detail = redact_proxy_credentials(f"{type(exc).__name__}: {exc}")
+            await record_page_trace(
+                browser.page,
+                "feed-navigation-error",
+                extra={"error": detail, "barrier": None},
+            )
+            await _log_feed_failure_context(browser, detail)
+            if await refusal_shows_429(browser.page):
+                note_throttle_signal("http_429")
+                raise RateLimitError(
+                    "LinkedIn rate-limited /feed/ (HTTP 429). The saved "
+                    "LinkedIn session was not changed; wait before retrying."
+                ) from exc
+            raise NetworkError(
+                f"LinkedIn refused /feed/ ({detail}). The saved LinkedIn "
+                f"session was not changed."
+            ) from exc
         if allow_remember_me and await resolve_remember_me_prompt(browser.page):
             await stabilize_navigation(
                 "remember-me resolution after feed failure", logger

@@ -110,6 +110,10 @@
     }
   ],
   "result": {
+    "pagination": {
+      "pages_fetched": 1,
+      "reason": "complete"
+    },
     "people": [],
     "result_count": null,
     "section_names": [

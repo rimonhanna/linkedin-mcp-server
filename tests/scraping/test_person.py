@@ -41,6 +41,7 @@ from linkedin_mcp_server.scraping.link_metadata import Reference
 from linkedin_mcp_server.scraping.navigation import PageNavigator
 from linkedin_mcp_server.scraping.person import PersonScraper
 from linkedin_mcp_server.scraping.profile_page import ProfilePageReader
+from linkedin_mcp_server.scraping.search_pages import SearchPages
 from linkedin_mcp_server.scraping.session import ScrapingSession
 
 
@@ -2354,6 +2355,69 @@ class TestSearchPeople:
                 await scraper.search_people("engineer", location="Nowhereland")
 
         nav.assert_not_awaited()
+
+    async def test_unresolvable_location_names_the_geo_id_fallback(self, mock_page):
+        scraper = _scraper(mock_page)
+        with (
+            _results(scraper, extracted("Jane Doe")),
+            patch.object(
+                scraper._facets,
+                "resolve_geo_urn",
+                new_callable=AsyncMock,
+                return_value=None,
+            ),
+        ):
+            with pytest.raises(FilterValidationError, match="numeric geo id"):
+                await scraper.search_people("engineer", location="United States")
+
+    @pytest.mark.parametrize("location", ["103644278", "urn:li:geo:103644278"])
+    async def test_a_geo_id_skips_the_location_dropdown(self, mock_page, location):
+        scraper = _scraper(mock_page)
+        with (
+            _results(scraper, extracted("Jane Doe")) as nav,
+            patch.object(
+                scraper._facets, "resolve_geo_urn", new_callable=AsyncMock
+            ) as resolve,
+        ):
+            result = await scraper.search_people("engineer", location=location)
+
+        resolve.assert_not_awaited()
+        assert nav.await_count == 1
+        assert "geoUrn=%5B%22103644278%22%5D" in result["url"]
+
+    async def test_unicode_digit_location_is_a_name(self, mock_page):
+        scraper = _scraper(mock_page)
+        with (
+            _results(scraper, extracted("Jane Doe")),
+            patch.object(
+                scraper._facets,
+                "resolve_geo_urn",
+                new_callable=AsyncMock,
+                return_value="103644278",
+            ) as resolve,
+        ):
+            await scraper.search_people("engineer", location="١٠٣")
+
+        resolve.assert_awaited_once_with("١٠٣")
+
+    async def test_pagination_reports_why_paging_stopped(self, mock_page):
+        scraper = _scraper(mock_page)
+        with _results(scraper, extracted("Jane Doe")):
+            result = await scraper.search_people("engineer")
+
+        assert result["pagination"] == {"pages_fetched": 1, "reason": "complete"}
+
+    async def test_deadline_reaches_the_page_walk(self, mock_page):
+        scraper = _scraper(mock_page)
+        with patch(
+            "linkedin_mcp_server.scraping.person.paginate_search",
+            new_callable=AsyncMock,
+            return_value=SearchPages(stop_reason="time_budget"),
+        ) as walk:
+            result = await scraper.search_people("engineer", deadline=123.0)
+
+        assert walk.await_args_list[0].kwargs["deadline"] == 123.0
+        assert result["pagination"] == {"pages_fetched": 0, "reason": "time_budget"}
 
 
 class TestSearchPeopleFacets:

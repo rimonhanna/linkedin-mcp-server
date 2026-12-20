@@ -63,7 +63,7 @@ a page-owning collaborator.
 | `person` | `PersonScraper` | `page-owning` |
 | `posts` | `PostSearch` | `browser-free` |
 | `profile_page` | `MessageTarget`, `MessageTargetResolution`, `ProfilePageReader`, `ReadMessageTarget` | `page-owning` |
-| `rate_limit` | `HTTP_STATUS_NAV_FAILURE`, `HTTP_STATUS_ON_INTERSTITIAL`, `RATE_LIMIT_BACKOFF_DELAY`, `RATE_LIMIT_BACKOFF_MAX`, `RATE_LIMIT_BACKOFF_MAX_DOUBLINGS`, `RATE_LIMIT_RETRY_BUDGET`, `RATE_LIMIT_RETRY_DELAY`, `RETRY_AFTER_CEILING`, `RateLimitBudget`, `rate_limit_backoff_delay()`, `rate_limit_backoff_max()`, `rate_limit_backoff_max_doublings()`, `rate_limit_retry_budget()`, `rate_limit_retry_delay()`, `retry_after_ceiling()`, `retry_after_seconds()` | `browser-free` |
+| `rate_limit` | `RATE_LIMIT_BACKOFF_DELAY`, `RATE_LIMIT_BACKOFF_MAX`, `RATE_LIMIT_BACKOFF_MAX_DOUBLINGS`, `RATE_LIMIT_RETRY_BUDGET`, `RATE_LIMIT_RETRY_DELAY`, `RETRY_AFTER_CEILING`, `RateLimitBudget`, `rate_limit_backoff_delay()`, `rate_limit_backoff_max()`, `rate_limit_backoff_max_doublings()`, `rate_limit_retry_budget()`, `rate_limit_retry_delay()`, `retry_after_ceiling()`, `retry_after_seconds()` | `browser-free` |
 | `recent_connections` | `MAX_CONNECTIONS`, `RecentConnectionsReader` | `browser-free` |
 | `recent_connections_parse` | `CONNECTIONS_PATH`, `CONNECTIONS_URL`, `Connection`, `PAGINATION_PATH`, `ROWS_JS`, `connected_on()`, `connection_from_row()`, `connection_line()` | `browser-free` |
 | `restli` | `as_dicts()`, `as_int()`, `as_mapping()`, `as_str()`, `entity_id()`, `envelope_elements()`, `envelope_paging()`, `envelope_record()`, `envelope_total()`, `included_by_urn()`, `iso_from_ms()`, `normalized_elements()`, `plain_elements()`, `restli_list()`, `same_id()` | `browser-free` |

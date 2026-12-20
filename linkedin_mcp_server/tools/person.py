@@ -241,12 +241,14 @@ def register_person_tools(
                 at Google"). Boolean search works on free LinkedIn: AND, OR,
                 NOT, quoted phrases and parentheses, e.g.
                 '("head of sales" OR "VP sales") AND NOT recruiter'.
-            location: Optional location filter: a country or city name
-                (e.g., "Egypt", "United Arab Emirates", "Amsterdam"). It is
-                resolved to LinkedIn's numeric geo id through the site's own
-                location dropdown, so free-text names actually filter. A name
-                LinkedIn's dropdown does not recognize raises an error rather
-                than silently returning worldwide results.
+            location: Optional location filter: LinkedIn's numeric geo id
+                (e.g. "103644278" for the United States, or
+                "urn:li:geo:103644278") or a country or city name (e.g.
+                "Egypt", "Amsterdam"). Prefer the id: it is used as given,
+                while a name costs a lookup through the site's own location
+                dropdown, and that lookup is the step that fails. A name the
+                dropdown does not recognize raises an error rather than
+                silently returning worldwide results.
             network: Optional connection-degree filter. Each element is one of
                 "F" (1st-degree), "S" (2nd-degree), "O" (3rd-degree and beyond).
                 Example: ["F"] to only return 1st-degree connections. A single
@@ -266,11 +268,12 @@ def register_person_tools(
                 function breakdown) plus a slug-based lookup, use
                 get_company_employees instead.
             max_pages: Number of result pages to load, 1-10 (default 1).
-                LinkedIn returns 10 people per page, so max_pages=10 yields up
-                to 100. Pagination stops early once a page adds no new people.
-                Raise this when you need more than a top-10 sample -- e.g.
-                enumerating 1st-degree connections in a region with
-                network=["F"].
+                LinkedIn returns 10 people per page. Pages are paced, so keep
+                this to 3-5 per call and split a larger search into several
+                calls. Pagination stops early once a page adds no new people,
+                and before a page that would not finish inside the tool's
+                time limit: the pages read so far are returned with
+                pagination.reason "time_budget".
             title: Optional current job title, free text (e.g. "Head of
                 Sales"). Measured live (2026-09-12) as silently ignored by
                 LinkedIn's current results page: the results did not match
@@ -321,9 +324,19 @@ def register_person_tools(
             of the first page, or null; the measured people-search page
             renders no such header, so expect null here (company search
             has one). Fall back to the raw text for anything the rows do
-            not carry.
+            not carry. pagination ({pages_fetched, reason}) says why paging
+            stopped: complete (the results ran out), max_pages or
+            time_budget (the time limit was near, so more results may
+            exist). It is absent when a failure stopped the search, which
+            section_errors then explains.
         """
         try:
+            # From arrival at the middleware, as the bulk tools do: a call
+            # cancelled by the tool timeout would lose every page it read.
+            arrived = request_arrived_at.get()
+            deadline = (
+                time.monotonic() if arrived is None else arrived
+            ) + tool_timeout * DEADLINE_FRACTION
             extractor = extractor or await get_ready_extractor(
                 ctx, tool_name="search_people"
             )
@@ -360,6 +373,7 @@ def register_person_tools(
                     first_name=first_name,
                     last_name=last_name,
                     profile_language=profile_language,
+                    deadline=deadline,
                 )
             except FilterValidationError as e:
                 # Validation messages carry actionable detail; surface

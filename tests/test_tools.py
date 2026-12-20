@@ -2,7 +2,7 @@ import asyncio
 import logging
 from datetime import datetime
 from typing import Any, Callable, Coroutine, cast
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 from fastmcp import FastMCP
@@ -66,6 +66,7 @@ def _people_kwargs(**overrides):
         "first_name": None,
         "last_name": None,
         "profile_language": None,
+        "deadline": ANY,
     }
     kwargs.update(overrides)
     return kwargs
@@ -745,6 +746,31 @@ class TestPersonTool:
                 industry=["4"],
                 profile_language=["en", "de"],
             ),
+        )
+
+    async def test_search_people_deadline_counts_from_arrival(self, mock_context):
+        """A call queued behind another has already spent its wait, so the
+        page walk stops starting pages a fraction of the timeout after the
+        request arrived, not after the tool body began."""
+        from linkedin_mcp_server.pacing import request_arrived_at
+        from linkedin_mcp_server.tools.enrichment import DEADLINE_FRACTION
+        from linkedin_mcp_server.tools.person import register_person_tools
+
+        mock_extractor = _make_mock_extractor(
+            {"url": "https://example.test", "sections": {"search_results": "x"}}
+        )
+        mcp = FastMCP("test")
+        register_person_tools(mcp, tool_timeout=100.0)
+        tool_fn = await get_tool_fn(mcp, "search_people")
+
+        arrival = request_arrived_at.set(1000.0)
+        try:
+            await tool_fn(mock_context, keywords="engineer", extractor=mock_extractor)
+        finally:
+            request_arrived_at.reset(arrival)
+
+        assert mock_extractor.search_people.await_args.kwargs["deadline"] == (
+            1000.0 + 100.0 * DEADLINE_FRACTION
         )
 
     async def test_search_people_forwards_max_pages(self, mock_context):

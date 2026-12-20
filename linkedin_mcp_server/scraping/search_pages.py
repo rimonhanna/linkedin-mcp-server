@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import logging
+import time
 
 from linkedin_mcp_server.scraping.capture import (
     CaptureMode,
@@ -93,6 +94,7 @@ class SearchPages:
     page_references: list[Reference] = field(default_factory=list)
     pages: list[ExtractedSection] = field(default_factory=list)
     section_errors: dict[str, dict[str, Any]] = field(default_factory=dict)
+    stop_reason: str | None = None
 
 
 async def paginate_search(
@@ -103,6 +105,7 @@ async def paginate_search(
     kind: str,
     max_pages: int,
     pace_first: bool,
+    deadline: float | None = None,
 ) -> SearchPages:
     """Walk LinkedIn's ``&page=N`` facet from ``base_url`` up to ``max_pages``.
 
@@ -114,13 +117,36 @@ async def paginate_search(
 
     ``pace_first`` spaces the first page like every later one, for a caller
     whose facet resolution has just navigated.
+
+    ``deadline`` (a ``time.monotonic()`` value) stops the walk before a page
+    that, costed as the delay plus the slowest page so far, would end past
+    it. ``stop_reason`` then reads ``time_budget``; otherwise ``complete`` or
+    ``max_pages``, and None when a failure ended the walk.
     """
     gathered = SearchPages()
     seen_urls: set[str] = set()
+    stop_reason: str | None = None
+    slowest_page = 0.0
 
     for page_num in range(1, max_pages + 1):
+        # Jittered here, not in `pace`, so the budget check costs the pause
+        # that is actually slept.
+        delay = session.jittered(nav_delay())
+        if (
+            page_num > 1
+            and deadline is not None
+            and time.monotonic() + delay + slowest_page > deadline
+        ):
+            logger.debug(
+                "Stopping after %d pages: another page costs up to %.1fs",
+                page_num - 1,
+                delay + slowest_page,
+            )
+            stop_reason = "time_budget"
+            break
         if page_num > 1 or pace_first:
-            await session.pace(nav_delay())
+            await session.delay(delay)
+        page_started = time.monotonic()
 
         url = base_url if page_num == 1 else f"{base_url}&page={page_num}"
         # Uncapped: the rows pair against every anchor on the page, and a
@@ -138,6 +164,7 @@ async def paginate_search(
             # before it were paid for and are kept, like a throttled page.
             gathered.section_errors["search_results"] = limit_exceeded_section_error(e)
             break
+        slowest_page = max(slowest_page, time.monotonic() - page_started)
 
         if not extracted.text or extracted.text == RATE_LIMITED_SECTION_TEXT:
             # Rate limit first: it is the more specific diagnosis, and a
@@ -156,6 +183,7 @@ async def paginate_search(
             # keeping its text would join the same people twice. The first
             # page is kept regardless so an empty result still shows its text.
             logger.debug("No new %s references on page %d, stopping", kind, page_num)
+            stop_reason = "complete"
             break
 
         gathered.page_texts.append(extracted.text)
@@ -167,7 +195,10 @@ async def paginate_search(
                 )
             )
         if not new_urls:
+            stop_reason = "complete"
             break
         seen_urls |= new_urls
+    else:
+        stop_reason = "max_pages"
 
-    return gathered
+    return replace(gathered, stop_reason=stop_reason)

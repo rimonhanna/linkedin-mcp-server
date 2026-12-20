@@ -4,6 +4,7 @@ company search."""
 from __future__ import annotations
 
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import logging
@@ -328,6 +329,7 @@ class TestPaginateSearch:
         kind: str = "person",
         max_pages: int = 1,
         pace_first: bool = False,
+        deadline: float | None = None,
     ):
         return paginate_search(
             capture,
@@ -336,6 +338,7 @@ class TestPaginateSearch:
             kind=kind,
             max_pages=max_pages,
             pace_first=pace_first,
+            deadline=deadline,
         )
 
     async def test_search_pages_starts_empty(self):
@@ -405,6 +408,7 @@ class TestPaginateSearch:
             "/in/person2/",
             "/in/person3/",
         ]
+        assert gathered.stop_reason == "max_pages"
 
     async def test_pace_first_spaces_the_first_page_too(self, mock_page):
         """A facet resolution may have just navigated; the first results
@@ -425,6 +429,66 @@ class TestPaginateSearch:
             await self._walk(capture, max_pages=2, pace_first=True)
 
         assert sleep.await_count == 2
+
+    @pytest.mark.parametrize(
+        ("deadline", "fetched"),
+        [
+            # Each page takes 10s and the 7s delay jitters to its 10.5s
+            # ceiling. After page 1 the clock reads 10; page 2 would end at
+            # 30.5. After page 2 it reads 20; page 3 would end at 40.5. The
+            # first case starts page 2 if the unjittered delay is costed.
+            pytest.param(28.0, 1, id="page-2-would-overrun"),
+            pytest.param(35.0, 2, id="page-3-would-overrun"),
+        ],
+    )
+    async def test_a_page_that_would_end_past_the_deadline_is_not_started(
+        self, mock_page, deadline, fetched
+    ):
+        clock = [0.0]
+
+        async def fetch_page(url, *_args):
+            clock[0] += 10.0
+            return _page(int(url.rsplit("=", 1)[1]) if "&page=" in url else 1)
+
+        capture = _capture(mock_page)
+        with (
+            patch.object(capture, "capture", side_effect=fetch_page) as fetch,
+            patch(
+                "linkedin_mcp_server.scraping.session.asyncio.sleep",
+                new_callable=AsyncMock,
+            ),
+            patch(
+                "linkedin_mcp_server.scraping.session.jitter",
+                side_effect=lambda base, spread=0.5: base * (1 + spread),
+            ),
+            patch.object(search_pages_module, "nav_delay", return_value=7.0),
+            patch.object(
+                search_pages_module, "time", SimpleNamespace(monotonic=lambda: clock[0])
+            ),
+        ):
+            gathered = await self._walk(capture, max_pages=5, deadline=deadline)
+
+        assert fetch.call_count == fetched
+        assert gathered.page_texts == [f"Person {n}" for n in range(1, fetched + 1)]
+        assert gathered.stop_reason == "time_budget"
+
+    async def test_a_failure_leaves_no_stop_reason(self, mock_page):
+        capture = _capture(mock_page)
+        with (
+            patch.object(
+                capture,
+                "capture",
+                new_callable=AsyncMock,
+                side_effect=[_page(1), extracted(RATE_LIMITED_SECTION_TEXT)],
+            ),
+            patch(
+                "linkedin_mcp_server.scraping.session.asyncio.sleep",
+                new_callable=AsyncMock,
+            ),
+        ):
+            gathered = await self._walk(capture, max_pages=3)
+
+        assert gathered.stop_reason is None
 
     async def test_stops_when_a_page_repeats_people(self, mock_page):
         """Running past the last page re-serves it; stop instead of looping."""
@@ -449,6 +513,7 @@ class TestPaginateSearch:
         assert gathered.page_texts == ["Person 1"]
         assert [r["url"] for r in gathered.page_references] == ["/in/person1/"]
         assert gathered.section_errors == {}
+        assert gathered.stop_reason == "complete"
 
     async def test_a_first_page_without_people_is_still_returned(self, mock_page):
         """Only a re-served *later* page is dropped; an empty first page is
@@ -649,4 +714,4 @@ async def test_no_pages_requested_means_no_navigation(mock_page, max_pages):
         )
 
     fetch.assert_not_awaited()
-    assert gathered == SearchPages()
+    assert gathered == SearchPages(stop_reason="max_pages")
