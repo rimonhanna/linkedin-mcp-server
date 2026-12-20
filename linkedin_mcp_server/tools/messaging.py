@@ -12,6 +12,7 @@ from typing import Annotated, Any
 
 import anyio
 from fastmcp import Context, FastMCP
+from fastmcp.apps import AppConfig
 from pydantic import Field, StringConstraints
 
 from linkedin_mcp_server.callbacks import MCPContextProgressCallback
@@ -44,6 +45,7 @@ from linkedin_mcp_server.scraping.identifiers import (
     normalize_profile_urn,
     normalize_thread_id,
 )
+from linkedin_mcp_server.ui import CARD_URI
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +72,7 @@ def register_messaging_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"messaging", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def get_inbox(
         ctx: Context,
@@ -201,6 +204,7 @@ def register_messaging_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"messaging", "search"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def search_conversations(
         keywords: Annotated[

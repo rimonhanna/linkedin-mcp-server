@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Any
 
 from fastmcp import Context, FastMCP
+from fastmcp.apps import AppConfig
 from pydantic import Field
 
 from linkedin_mcp_server.config.schema import (
@@ -33,6 +34,7 @@ from linkedin_mcp_server.pacing import (
 )
 from linkedin_mcp_server.scraping.unified_inbox import Source, build_unified_inbox
 from linkedin_mcp_server.tools.sales_navigator import _deadline
+from linkedin_mcp_server.ui import CARD_URI
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +85,7 @@ def register_unified_inbox_tools(
         annotations={"readOnlyHint": True, "openWorldHint": True},
         tags={"messaging", "sales_navigator", "scraping"},
         exclude_args=["extractor"],
+        app=AppConfig(resource_uri=CARD_URI),
     )
     async def get_unified_inbox(
         ctx: Context,

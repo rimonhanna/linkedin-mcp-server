@@ -56,6 +56,21 @@
   td.num { text-align: right; white-space: nowrap; }
   td.name { min-width: 9em; }
   .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 12em; max-width: 26em; }
+  .convs { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
+  .conv { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  .conv:last-child { border-bottom: none; }
+  .conv-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .conv .who { font-weight: 600; }
+  .conv.unread .who { font-weight: 700; }
+  .conv .when { margin-left: auto; color: var(--fg2); font-size: 12px; white-space: nowrap; }
+  .conv .subject { font-size: 13px; }
+  .conv .clamp { min-width: 0; max-width: none; color: var(--fg2); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; align-self: center; }
+  .badge { font-size: 11px; color: var(--fg2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+  .unconfirmed { color: var(--fg2); font-size: 12px; cursor: help; }
+  .group { font-weight: 600; font-size: 13px; margin: 8px 0 4px; display: flex; gap: 6px; align-items: baseline; }
+  .toggle { color: var(--fg2); font-size: 12px; margin: 0 0 6px; display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+  .note { color: var(--fg2); font-size: 12px; margin: 0 0 6px; }
 </style>
 </head>
 <body>
@@ -275,6 +290,137 @@
     return wrap;
   }
 
+  const SOURCES = { linkedin: "LinkedIn", sales_navigator: "Sales Navigator" };
+  const INBOX_STOPS = {
+    time_budget: "stopped early: time limit",
+    limit: "stopped at the requested limit",
+    no_new_rows: "stopped: no new conversations loaded",
+    not_scrollable: "stopped: the list would not scroll",
+    max_scrolls: "stopped at the scroll limit",
+  };
+
+  function when(value) {
+    if (typeof value !== "string" || !value) return null;
+    const date = new Date(value);
+    if (isNaN(date.getTime())) return value;
+    try {
+      return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+    } catch (_) { return value; }
+  }
+
+  function participantsOf(row) {
+    return Array.isArray(row.participants) ? row.participants.filter((p) => p && typeof p === "object") : [];
+  }
+
+  function renderConversation(row, both) {
+    const li = el("li", { class: "conv" });
+    // get_inbox says `read`; Sales Navigator and the unified rows say `unread`.
+    const unread = typeof row.unread === "boolean" ? row.unread : row.read === false;
+    if (unread) li.classList.add("unread");
+    const head = el("div", { class: "conv-head" });
+    if (unread) head.append(el("span", { class: "dot", title: "Unread", "aria-label": "Unread" }));
+    const people = participantsOf(row);
+    const names = people.map((p) => (typeof p.name === "string" && p.name.trim() ? p.name.trim() : "?")).join(", ");
+    head.append(el("span", { class: "who" }, names || "?"));
+    if (row.participantsUnconfirmed) {
+      head.append(el("span", { class: "unconfirmed", title: "Some participants could not be confirmed by id, so the list may be incomplete" }, "?"));
+    }
+    if (SOURCES[row.source]) head.append(el("span", { class: "badge source" }, SOURCES[row.source]));
+    if (row.inmail) head.append(el("span", { class: "badge inmail" }, "InMail"));
+    if (people.some((p) => p.memberId != null && both.has(String(p.memberId)))) {
+      head.append(el("span", { class: "badge both", title: "This person is in both inboxes" }, "both inboxes"));
+    }
+    const at = row.lastActivityAt || row.lastMessageAt;
+    const shown = when(at);
+    if (shown) head.append(el("span", { class: "when", title: String(at) }, shown));
+    li.append(head);
+    if (typeof row.subject === "string" && row.subject) li.append(el("div", { class: "subject" }, row.subject));
+    const preview = row.preview != null ? row.preview : row.lastMessagePreview;
+    if (typeof preview === "string" && preview) li.append(el("div", { class: "clamp", title: preview }, preview));
+    return li;
+  }
+
+  function inboxCount(data, rows) {
+    const parts = [rows.length + (rows.length === 1 ? " conversation" : " conversations")];
+    const paging = data.paging && typeof data.paging === "object" ? data.paging : {};
+    if (paging.more) parts.push("more available");
+    if (INBOX_STOPS[paging.reason]) parts.push(INBOX_STOPS[paging.reason]);
+    return parts.join(" · ");
+  }
+
+  function renderInbox(data, rows) {
+    root.append(el("h1", {}, "Inbox"));
+    root.append(el("p", { class: "count" }, inboxCount(data, rows)));
+    const errors = data.section_errors && typeof data.section_errors === "object" ? data.section_errors : {};
+    for (const [name, entry] of Object.entries(errors)) {
+      const e = entry && typeof entry === "object" ? entry : {};
+      const label = name.replace(/_/g, " ").replace(/\./g, ": ");
+      const detail = [e.error_type, e.error_message].filter((v) => !blank(v)).map(String).join(": ");
+      root.append(el("p", { class: "note" }, label + (detail ? " \u2014 " + detail : "")));
+    }
+    if (data.url) {
+      const p = el("p", { class: "sub" });
+      p.append(link(data.url, "Open on LinkedIn"));
+      root.append(p);
+    }
+    if (!rows.length) {
+      root.append(el("p", { class: "empty" }, "No conversations."));
+      return;
+    }
+    const people = Array.isArray(data.people) ? data.people.filter((p) => p && typeof p === "object") : [];
+    const shared = people.filter((p) => Array.isArray(p.sources) && p.sources.length > 1);
+    const both = new Set(shared.filter((p) => p.memberId != null).map((p) => String(p.memberId)));
+    const list = el("div", { class: "inbox" });
+    root.append(list);
+
+    function flat() {
+      const ul = el("ul", { class: "convs" });
+      ul.append(...rows.map((row) => renderConversation(row, both)));
+      list.replaceChildren(ul);
+    }
+
+    function grouped() {
+      const index = new Map(rows.map((row, i) => [row.source + "\u0000" + row.id, i]));
+      const placed = new Set();
+      // A person's place is their newest conversation: rows arrive newest first.
+      const groups = people.map((person) => {
+        const at = (Array.isArray(person.conversations) ? person.conversations : [])
+          .map((c) => c && index.get(c.source + "\u0000" + c.id))
+          .filter((i) => i != null)
+          .sort((a, b) => a - b);
+        at.forEach((i) => placed.add(i));
+        return { person, at };
+      }).filter((g) => g.at.length).sort((a, b) => a.at[0] - b.at[0]);
+      const nodes = [];
+      for (const { person, at } of groups) {
+        const head = el("div", { class: "group" });
+        head.append(el("span", {}, typeof person.name === "string" && person.name ? person.name : "?"));
+        if (Array.isArray(person.sources) && person.sources.length > 1) {
+          head.append(el("span", { class: "badge both", title: "This person is in both inboxes" }, "both inboxes"));
+        }
+        const ul = el("ul", { class: "convs" });
+        ul.append(...at.map((i) => renderConversation(rows[i], both)));
+        nodes.push(head, ul);
+      }
+      const rest = rows.filter((_, i) => !placed.has(i));
+      if (rest.length) {
+        const ul = el("ul", { class: "convs" });
+        ul.append(...rest.map((row) => renderConversation(row, both)));
+        nodes.push(el("div", { class: "group" }, "Other conversations"), ul);
+      }
+      list.replaceChildren(...nodes);
+    }
+
+    if (shared.length) {
+      const label = el("label", { class: "toggle" });
+      const box = el("input", { type: "checkbox" });
+      box.addEventListener("change", () => { (box.checked ? grouped : flat)(); reportSize(); });
+      label.append(box, document.createTextNode("Group by person"));
+      list.before(label);
+    }
+    flat();
+  }
+
   function renderProfile(profile, url) {
     const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
     root.append(el("h1", {}, str(profile.name) || (url ? String(url) : "LinkedIn profile")));
@@ -322,14 +468,19 @@
     }
     const sections = data.sections && typeof data.sections === "object" ? data.sections : {};
     const names = Object.keys(sections);
-    const spec = TABLES.find((t) => Array.isArray(data[t.key]));
+    // get_unified_inbox carries `people` too, which is not a people table.
+    const inbox = Array.isArray(data.conversations)
+      ? data.conversations.filter((r) => r && typeof r === "object") : null;
+    const spec = inbox ? null : TABLES.find((t) => Array.isArray(data[t.key]));
     const rows = spec ? data[spec.key].filter((r) => r && typeof r === "object") : [];
     const profile = data.profile && typeof data.profile === "object" ? data.profile : null;
-    // With a table or a profile header the structured fields carry the
-    // result; the raw sections stay, folded.
-    const main = rows.length || profile ? null : names.includes("main_profile") ? "main_profile" : names[0];
+    // With a table, a conversation list or a profile header the structured
+    // fields carry the result; the raw sections stay, folded.
+    const main = inbox || rows.length || profile ? null : names.includes("main_profile") ? "main_profile" : names[0];
     if (profile) renderProfile(profile, data.url);
-    if (spec && profile) {
+    if (inbox) {
+      renderInbox(data, inbox);
+    } else if (spec && profile) {
       if (rows.length) root.append(renderTable(spec, rows));
     } else if (spec) {
       const list = spec.list && data[spec.list] && data[spec.list].name;
@@ -371,7 +522,7 @@
     }
     if (!names.length && data.text) root.append(el("pre", {}, String(data.text)));
     const errors = data.section_errors && typeof data.section_errors === "object" ? Object.keys(data.section_errors) : [];
-    if (errors.length) root.append(el("p", { class: "warn" }, "Not read: " + errors.join(", ").replace(/_/g, " ")));
+    if (errors.length && !inbox) root.append(el("p", { class: "warn" }, "Not read: " + errors.join(", ").replace(/_/g, " ")));
     reportSize();
   }
 
