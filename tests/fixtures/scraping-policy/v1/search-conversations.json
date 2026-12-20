@@ -213,6 +213,15 @@
     }
   ],
   "result": {
+    "conversations": [
+      {
+        "id": "2-abc",
+        "lastActivityAt": null,
+        "participants": [],
+        "preview": null,
+        "read": false
+      }
+    ],
     "references": {
       "search_results": [
         {

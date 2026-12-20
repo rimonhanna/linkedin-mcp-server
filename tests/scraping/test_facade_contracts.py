@@ -108,6 +108,10 @@ ENRICHMENT_TOOL_DELEGATES: dict[str, tuple[str, ...]] = {
     "run_enrichment_bunch": ("scrape_person",),
     "start_enrichment_job": (),
 }
+# Read tools that compose other tools' facade calls, one after the other.
+COMPOSED_TOOL_DELEGATES: dict[str, tuple[str, ...]] = {
+    "get_unified_inbox": ("get_inbox", "get_sales_navigator_inbox"),
+}
 
 
 async def test_constructor_export_and_dependency_use_the_same_facade(monkeypatch):
@@ -179,14 +183,24 @@ async def test_registered_tools_and_extractor_delegates_are_counted_separately()
     tools = await create_mcp_server().list_tools()
     tool_names = {tool.name for tool in tools}
 
-    assert len(tool_names) == 61
-    assert tool_names == {*TOOL_DELEGATES, *ENRICHMENT_TOOL_DELEGATES, "close_session"}
+    assert len(tool_names) == 62
+    assert tool_names == {
+        *TOOL_DELEGATES,
+        *ENRICHMENT_TOOL_DELEGATES,
+        *COMPOSED_TOOL_DELEGATES,
+        "close_session",
+    }
     assert len(TOOL_DELEGATES) == 53
     assert len(ENRICHMENT_TOOL_DELEGATES) == 7
+    assert len(COMPOSED_TOOL_DELEGATES) == 1
     assert TOOL_DELEGATES.keys().isdisjoint(ENRICHMENT_TOOL_DELEGATES)
+    assert TOOL_DELEGATES.keys().isdisjoint(COMPOSED_TOOL_DELEGATES)
     assert set(TOOL_DELEGATES.values()) == TOOL_FACADE_METHODS
     reached = {
-        method for methods in ENRICHMENT_TOOL_DELEGATES.values() for method in methods
+        method
+        for delegates in (ENRICHMENT_TOOL_DELEGATES, COMPOSED_TOOL_DELEGATES)
+        for methods in delegates.values()
+        for method in methods
     }
     assert reached <= TOOL_FACADE_METHODS
     assert "close_session" not in TOOL_DELEGATES

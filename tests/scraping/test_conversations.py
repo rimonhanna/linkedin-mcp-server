@@ -110,6 +110,7 @@ class FakeCapture:
         has_message_template: bool = True,
     ) -> None:
         self.payloads: list[dict[str, Any]] = []
+        self.mailbox_urns: set[str] = set()
         self._queued = list(payloads)
         self.messages = messages or _messages("Hello")
         self.history = {
@@ -331,7 +332,53 @@ class TestGetInbox:
         assert result == {
             "url": "https://www.linkedin.com/messaging/",
             "sections": {},
+            "conversations": [],
         }
+
+    async def test_rows_carry_participant_ids_and_leave_out_the_mailbox_owner(
+        self, mock_page
+    ):
+        # Synthetic ids; the owner shares the other member's display name.
+        other, owner = "ACoAAAOther01", "ACoAAAOwner01"
+        row = _conversation("2-ids")
+        row["conversationParticipants"] = [
+            _member(other, "Ada", "Lovelace"),
+            _member(owner, "Ada", "Lovelace"),
+        ]
+        capture = FakeCapture([_inbox(row)])
+        capture.mailbox_urns = {f"urn:li:fsd_profile:{owner}"}
+        reader = _reader(mock_page)
+        with (
+            patch(
+                "linkedin_mcp_server.scraping.conversations.MessagingApiCapture",
+                return_value=capture,
+            ),
+            patch.object(PageNavigator, "_navigate_to_page", new_callable=AsyncMock),
+            patch.object(reader, "_wait_for_main_text", new_callable=AsyncMock),
+            patch.object(
+                reader, "_scroll_main_scrollable_region", new_callable=AsyncMock
+            ),
+            patch.object(
+                PageContentReader,
+                "_extract_root_content",
+                new_callable=AsyncMock,
+                return_value=_root("Ada Lovelace"),
+            ),
+        ):
+            result = await reader.get_inbox(limit=20)
+
+        assert result["conversations"] == [
+            {
+                "id": "2-ids",
+                "participants": [
+                    {"name": "Ada Lovelace", "profileId": other, "memberId": None}
+                ],
+                "lastActivityAt": None,
+                "read": True,
+                "preview": None,
+            }
+        ]
+        assert "section_errors" not in result
 
 
 class TestInboxPaging:

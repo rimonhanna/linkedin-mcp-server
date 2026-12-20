@@ -29,7 +29,11 @@ from linkedin_mcp_server.scraping.link_metadata import (
 )
 from linkedin_mcp_server.scraping.messaging_api import MessagingApiCapture
 from linkedin_mcp_server.scraping.messaging_payload import (
+    InboxRow,
     build_conversation_references,
+    build_inbox_rows,
+    conversation_elements,
+    inbox_viewer,
     conversation_rows_text,
     build_message_references,
     build_structured_conversation,
@@ -333,6 +337,39 @@ class ConversationReader:
             )
         return matches[index], candidates
 
+    @staticmethod
+    def _add_conversation_rows(
+        result: dict[str, Any],
+        payloads: list[Any],
+        paths: list[str],
+        mailbox_urns: set[str],
+    ) -> None:
+        """Add ``conversations`` rows, or say why the viewer could not be told apart."""
+        rows: list[InboxRow] = []
+        if paths:
+            viewer, failed = inbox_viewer(
+                mailbox_urns,
+                (
+                    item
+                    for payload in payloads
+                    for item in conversation_elements(payload)
+                ),
+            )
+            if viewer is None:
+                # Rows that might list the signed-in member as a participant
+                # would group every conversation under one person.
+                logger.warning("Inbox rows withheld: %s", failed)
+                result.setdefault("section_errors", {})["conversations"] = {
+                    "error_type": "viewer_unconfirmed",
+                    "error_message": (
+                        "The messaging data did not say by id which participant "
+                        f"is you ({failed}); structured rows were left out."
+                    ),
+                }
+                return
+            rows = build_inbox_rows(payloads, paths, viewer)
+        result["conversations"] = rows
+
     async def get_inbox(
         self, limit: int = 20, callbacks: ProgressCallback | None = None
     ) -> dict[str, Any]:
@@ -350,6 +387,7 @@ class ConversationReader:
                 await self._session.check_rate_limit()
                 raw_result = await self._content._extract_root_content(["main"])
                 payloads = capture.payloads[offset:]
+                mailbox_urns = set(capture.mailbox_urns)
 
             raw = raw_result["text"]
             cleaned = strip_linkedin_noise(raw) if raw else ""
@@ -372,9 +410,16 @@ class ConversationReader:
                     conversation_refs
                     + [ref for ref in references if ref["kind"] != "conversation"]
                 )
-            return self._single_section_result(
+            result = self._single_section_result(
                 url, "inbox", cleaned, references=references
             )
+            self._add_conversation_rows(
+                result,
+                payloads,
+                [ref["url"] for ref in conversation_refs],
+                mailbox_urns,
+            )
+            return result
 
     async def get_conversation(
         self,
@@ -481,6 +526,7 @@ class ConversationReader:
                 )
                 offset = await self._run_search(capture, keywords)
                 payloads = capture.payloads[offset:][::-1]
+                mailbox_urns = set(capture.mailbox_urns)
                 logger.debug(
                     "Search accepted %d responses holding %d conversations",
                     len(payloads),
@@ -494,12 +540,16 @@ class ConversationReader:
                 )
                 if not ref["url"].startswith(_NEW_THREAD_PATH)
             ][:limit]
-            return self._single_section_result(
+            result = self._single_section_result(
                 self._session.page.url,
                 "search_results",
                 conversation_rows_text(payloads, {ref["url"] for ref in references}),
                 references=references,
             )
+            self._add_conversation_rows(
+                result, payloads, [ref["url"] for ref in references], mailbox_urns
+            )
+            return result
 
     async def _run_search(self, capture: MessagingApiCapture, keywords: str) -> int:
         """Type into the page's search box and wait for the answering responses."""

@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any, Literal, NotRequired, TypedDict
 
+from linkedin_mcp_server.scraping.page_invite_payload import member_id_of
 from linkedin_mcp_server.scraping.restli import (
     as_int,
     as_mapping,
@@ -71,6 +72,9 @@ MESSAGE_DECORATION = (
 
 class Participant(TypedDict):
     leadId: str
+    # The numeric member id: from ``memberUrn``, else decoded from ``leadId``
+    # (an ACwA lead id and the member's ACoA id decode to the same number).
+    memberId: int | None
     memberUrn: NotRequired[str]
     name: NotRequired[str]
     degree: NotRequired[int]
@@ -136,10 +140,11 @@ def _participant(
     lead_id = sales_profile_id(urn)
     if lead_id is None:
         return None
-    participant: Participant = {"leadId": lead_id}
+    participant: Participant = {"leadId": lead_id, "memberId": None}
     profile = profiles.get(urn, {})
     if (member := as_str(profile.get("objectUrn"))) is not None:
         participant["memberUrn"] = member
+    participant["memberId"] = _member_id(participant.get("memberUrn"), lead_id)
     name = as_str(profile.get("fullName")) or " ".join(
         part
         for part in (as_str(profile.get("firstName")), as_str(profile.get("lastName")))
@@ -150,6 +155,15 @@ def _participant(
     if (degree := as_int(profile.get("degree"))) is not None:
         participant["degree"] = degree
     return participant
+
+
+def _member_id(member_urn: str | None, lead_id: str) -> int | None:
+    if member_urn is not None and member_urn.startswith(_MEMBER_URN):
+        number = member_urn.removeprefix(_MEMBER_URN)
+        if number.isascii() and number.isdigit() and int(number) > 0:
+            return int(number)
+    decoded = member_id_of(lead_id)
+    return int(decoded) if decoded is not None else None
 
 
 def _is_viewer(urn: str, viewer: str | None) -> bool:
