@@ -32,34 +32,48 @@
     {
       "call": "send_sales_navigator_message",
       "callback_id": "callback-4",
+      "event": "requestfailed",
+      "kind": "listener.add",
+      "section": "message"
+    },
+    {
+      "call": "send_sales_navigator_message",
+      "callback_id": "callback-5",
+      "event": "request",
+      "kind": "listener.add",
+      "section": "message"
+    },
+    {
+      "call": "send_sales_navigator_message",
+      "callback_id": "callback-6",
       "kind": "route.add",
       "pattern": "**/voyager/api/voyagerMessagingDashMessengerConversations*",
       "section": "message"
     },
     {
       "call": "send_sales_navigator_message",
-      "callback_id": "callback-4",
+      "callback_id": "callback-6",
       "kind": "route.add",
       "pattern": "**/voyager/api/voyagerMessagingDashMessagingBadge*",
       "section": "message"
     },
     {
       "call": "send_sales_navigator_message",
-      "callback_id": "callback-4",
+      "callback_id": "callback-6",
       "kind": "route.add",
       "pattern": "**/sales-api/salesApiMessagingThreads**",
       "section": "message"
     },
     {
       "call": "send_sales_navigator_message",
-      "callback_id": "callback-4",
+      "callback_id": "callback-6",
       "kind": "route.add",
       "pattern": "**/sales-api/salesApiMessageActions**",
       "section": "message"
     },
     {
       "call": "send_sales_navigator_message",
-      "callback_id": "callback-5",
+      "callback_id": "callback-7",
       "event": "framenavigated",
       "kind": "listener.add",
       "section": "message"
@@ -144,7 +158,7 @@
     },
     {
       "call": "send_sales_navigator_message",
-      "callback_id": "callback-5",
+      "callback_id": "callback-7",
       "event": "framenavigated",
       "kind": "listener.remove",
       "section": "message"
@@ -207,6 +221,20 @@
       "call": "send_sales_navigator_message",
       "callback_id": "callback-2",
       "event": "request",
+      "kind": "listener.remove",
+      "section": "message"
+    },
+    {
+      "call": "send_sales_navigator_message",
+      "callback_id": "callback-3",
+      "event": "request",
+      "kind": "listener.remove",
+      "section": "message"
+    },
+    {
+      "call": "send_sales_navigator_message",
+      "callback_id": "callback-4",
+      "event": "requestfailed",
       "kind": "listener.remove",
       "section": "message"
     }

@@ -32,6 +32,20 @@
     {
       "call": "delete_sales_navigator_account_list",
       "callback_id": "callback-4",
+      "event": "request",
+      "kind": "listener.add",
+      "section": "delete_account_list"
+    },
+    {
+      "call": "delete_sales_navigator_account_list",
+      "callback_id": "callback-5",
+      "event": "requestfailed",
+      "kind": "listener.add",
+      "section": "delete_account_list"
+    },
+    {
+      "call": "delete_sales_navigator_account_list",
+      "callback_id": "callback-6",
       "event": "framenavigated",
       "kind": "listener.add",
       "section": "delete_account_list"
@@ -116,7 +130,7 @@
     },
     {
       "call": "delete_sales_navigator_account_list",
-      "callback_id": "callback-4",
+      "callback_id": "callback-6",
       "event": "framenavigated",
       "kind": "listener.remove",
       "section": "delete_account_list"
@@ -136,6 +150,20 @@
       "call": "delete_sales_navigator_account_list",
       "callback_id": "callback-3",
       "event": "response",
+      "kind": "listener.remove",
+      "section": "delete_account_list"
+    },
+    {
+      "call": "delete_sales_navigator_account_list",
+      "callback_id": "callback-4",
+      "event": "request",
+      "kind": "listener.remove",
+      "section": "delete_account_list"
+    },
+    {
+      "call": "delete_sales_navigator_account_list",
+      "callback_id": "callback-5",
+      "event": "requestfailed",
       "kind": "listener.remove",
       "section": "delete_account_list"
     },

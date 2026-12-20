@@ -14,6 +14,20 @@
     {
       "call": "list_sales_navigator_account_lists",
       "callback_id": "callback-2",
+      "event": "request",
+      "kind": "listener.add",
+      "section": "no_seat"
+    },
+    {
+      "call": "list_sales_navigator_account_lists",
+      "callback_id": "callback-3",
+      "event": "requestfailed",
+      "kind": "listener.add",
+      "section": "no_seat"
+    },
+    {
+      "call": "list_sales_navigator_account_lists",
+      "callback_id": "callback-4",
       "event": "framenavigated",
       "kind": "listener.add",
       "section": "no_seat"
@@ -70,7 +84,7 @@
     },
     {
       "call": "list_sales_navigator_account_lists",
-      "callback_id": "callback-2",
+      "callback_id": "callback-4",
       "event": "framenavigated",
       "kind": "listener.remove",
       "section": "no_seat"
@@ -90,6 +104,20 @@
       "call": "list_sales_navigator_account_lists",
       "callback_id": "callback-1",
       "event": "response",
+      "kind": "listener.remove",
+      "section": "no_seat"
+    },
+    {
+      "call": "list_sales_navigator_account_lists",
+      "callback_id": "callback-2",
+      "event": "request",
+      "kind": "listener.remove",
+      "section": "no_seat"
+    },
+    {
+      "call": "list_sales_navigator_account_lists",
+      "callback_id": "callback-3",
+      "event": "requestfailed",
       "kind": "listener.remove",
       "section": "no_seat"
     }

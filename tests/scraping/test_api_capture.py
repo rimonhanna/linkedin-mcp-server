@@ -125,6 +125,82 @@ async def test_wait_for_timeout_names_the_app_and_notes_half_a_throttle(mock_pag
     signal.assert_called_once_with("payload_timeout", half=True)
 
 
+class _Tracking(_Capture):
+    def __init__(self, page: Any):
+        super().__init__(page)
+        self._listeners += (
+            ("request", self._on_request_sent),
+            ("requestfailed", self._on_request_failed),
+        )
+
+    def _parse_request(self, request: Any) -> _Call | None:
+        if not request.url.startswith(API):
+            return None
+        return _Call(request.url[len(API) :], request.method)
+
+
+def _send(page: Any, *responses: SimpleNamespace) -> None:
+    for response in responses:
+        for callback in list(page.listeners.get("request", [])):
+            callback(response.request)
+
+
+async def test_a_sent_data_request_left_unanswered_notes_no_throttle(mock_page):
+    with patch.object(capture_module, "note_throttle_signal") as signal:
+        async with _Tracking(mock_page) as capture:
+            _send(mock_page, _response("exampleItems"))
+            with pytest.raises(
+                LinkedInScraperException,
+                match=r"Example app did not return the expected data in time",
+            ):
+                await capture.wait_for(
+                    lambda r: r.call.resource == "exampleItems", timeout=0.05
+                )
+    signal.assert_not_called()
+
+
+async def test_an_unanswered_request_for_another_resource_still_notes_half_a_throttle(
+    mock_page,
+):
+    with patch.object(capture_module, "note_throttle_signal") as signal:
+        async with _Tracking(mock_page) as capture:
+            _send(mock_page, _response("exampleBoot"))
+            with pytest.raises(LinkedInScraperException):
+                await capture.wait_for(
+                    lambda r: r.call.resource == "exampleItems",
+                    timeout=0.05,
+                    wanted=("exampleItems",),
+                )
+    signal.assert_called_once_with("payload_timeout", half=True)
+
+
+async def test_an_answered_request_still_notes_half_a_throttle(mock_page):
+    boot = _response("exampleBoot", {})
+    with patch.object(capture_module, "note_throttle_signal") as signal:
+        async with _Tracking(mock_page) as capture:
+            _send(mock_page, boot)
+            _emit(mock_page, boot)
+            with pytest.raises(LinkedInScraperException):
+                await capture.wait_for(
+                    lambda r: r.call.resource == "exampleItems", timeout=0.05
+                )
+    signal.assert_called_once_with("payload_timeout", half=True)
+
+
+async def test_a_failed_request_still_notes_half_a_throttle(mock_page):
+    items = _response("exampleItems")
+    with patch.object(capture_module, "note_throttle_signal") as signal:
+        async with _Tracking(mock_page) as capture:
+            _send(mock_page, items)
+            for callback in list(mock_page.listeners.get("requestfailed", [])):
+                callback(items.request)
+            with pytest.raises(LinkedInScraperException):
+                await capture.wait_for(
+                    lambda r: r.call.resource == "exampleItems", timeout=0.05
+                )
+    signal.assert_called_once_with("payload_timeout", half=True)
+
+
 async def test_wait_for_without_throttle_notes_nothing(mock_page):
     with patch.object(capture_module, "note_throttle_signal") as signal:
         async with _Capture(mock_page) as capture:

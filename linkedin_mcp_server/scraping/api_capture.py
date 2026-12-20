@@ -59,6 +59,9 @@ class ApiResponseCapture(Generic[_C]):
         self.seen_resources: set[str] = set()
         self._event = asyncio.Event()
         self._pending: list[asyncio.Task[None]] = []
+        # Data requests the page sent that have had no response yet.
+        # Keyed by id(); holding the request keeps that id from being reused.
+        self._unanswered: dict[int, Any] = {}
         self.structure = ResponseLog(self.label)
         # Event emitters remove listeners by the registered callable identity.
         self._listeners: tuple[tuple[str, Callable[..., None]], ...] = (
@@ -90,6 +93,14 @@ class ApiResponseCapture(Generic[_C]):
     def _wants_body(self, call: _C) -> bool:
         return True
 
+    def _parse_request(self, request: Any) -> _C | None:
+        """The request's call, or None when its answer is not tracked.
+
+        A subclass that tracks requests also registers ``_on_request_sent``
+        and ``_on_request_failed``.
+        """
+        return None
+
     async def _refine(self, response: Any, call: _C) -> _C | None:
         """The call as its full request shows it; None keeps it out of ``responses``."""
         return call
@@ -100,7 +111,18 @@ class ApiResponseCapture(Generic[_C]):
     def _spawn(self, coro: Coroutine[Any, Any, None]) -> None:
         self._pending.append(asyncio.create_task(coro))
 
+    def _on_request_sent(self, request: Any) -> None:
+        call = self._parse_request(request)
+        if call is not None and self._wants_body(call):
+            self._unanswered[id(request)] = request
+
+    def _on_request_failed(self, request: Any) -> None:
+        # A failed request will not be answered late; its miss stays evidence.
+        self._unanswered.pop(id(request), None)
+
     def _on_response(self, response: Any) -> None:
+        if self._unanswered:
+            self._unanswered.pop(id(response.request), None)
         first = self._parse(response)
         if first is None:
             return
@@ -153,8 +175,10 @@ class ApiResponseCapture(Generic[_C]):
         (an optional request the page may not make): no throttle evidence.
         A callable decides once the wait has timed out, from what arrived.
         ``wanted`` names the resources the predicate looks for, so a failure's
-        notes show every response of theirs.
+        notes show every response of theirs, and only their unanswered
+        requests excuse a miss; without it any unanswered request does.
         """
+        wanted = frozenset(wanted)
         self.structure.want(wanted)
         self._event.clear()
         try:
@@ -168,7 +192,11 @@ class ApiResponseCapture(Generic[_C]):
         except TimeoutError as exc:
             seen = ", ".join(sorted(self.seen_resources)) or "none"
             logger.warning("No matching %s response; seen: %s", self.label, seen)
-            if throttle() if callable(throttle) else throttle:
+            if self._awaiting(wanted):
+                # The data request went out and is still unanswered: a slow
+                # proxy, not a refusal, so no throttle evidence.
+                logger.warning("%s data request sent but not yet answered", self.label)
+            elif throttle() if callable(throttle) else throttle:
                 # A half signal: one missing reply is also what a slow proxy
                 # looks like; two within ten minutes make a throttle.
                 self._note_throttle("payload_timeout", half=True)
@@ -176,6 +204,15 @@ class ApiResponseCapture(Generic[_C]):
                 f"{self.label} did not return the expected data in time "
                 f"(responses seen: {seen})."
             ) from exc
+
+    def _awaiting(self, wanted: frozenset[str]) -> bool:
+        if not wanted:
+            return bool(self._unanswered)
+        return any(
+            (call := self._parse_request(request)) is not None
+            and call.resource in wanted
+            for request in self._unanswered.values()
+        )
 
     async def settle(self, timeout: float = 1.0) -> None:
         """Let response reads already emitted by the browser finish parsing."""

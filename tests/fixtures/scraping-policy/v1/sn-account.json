@@ -16,6 +16,20 @@
     {
       "call": "get_sales_navigator_account",
       "callback_id": "callback-2",
+      "event": "request",
+      "kind": "listener.add",
+      "section": "account"
+    },
+    {
+      "call": "get_sales_navigator_account",
+      "callback_id": "callback-3",
+      "event": "requestfailed",
+      "kind": "listener.add",
+      "section": "account"
+    },
+    {
+      "call": "get_sales_navigator_account",
+      "callback_id": "callback-4",
       "event": "framenavigated",
       "kind": "listener.add",
       "section": "account"
@@ -107,7 +121,7 @@
     },
     {
       "call": "get_sales_navigator_account",
-      "callback_id": "callback-2",
+      "callback_id": "callback-4",
       "event": "framenavigated",
       "kind": "listener.remove",
       "section": "account"
@@ -127,6 +141,20 @@
       "call": "get_sales_navigator_account",
       "callback_id": "callback-1",
       "event": "response",
+      "kind": "listener.remove",
+      "section": "account"
+    },
+    {
+      "call": "get_sales_navigator_account",
+      "callback_id": "callback-2",
+      "event": "request",
+      "kind": "listener.remove",
+      "section": "account"
+    },
+    {
+      "call": "get_sales_navigator_account",
+      "callback_id": "callback-3",
+      "event": "requestfailed",
       "kind": "listener.remove",
       "section": "account"
     }

@@ -16,6 +16,20 @@
     {
       "call": "get_sales_navigator_lead_list",
       "callback_id": "callback-2",
+      "event": "request",
+      "kind": "listener.add",
+      "section": "lead_list"
+    },
+    {
+      "call": "get_sales_navigator_lead_list",
+      "callback_id": "callback-3",
+      "event": "requestfailed",
+      "kind": "listener.add",
+      "section": "lead_list"
+    },
+    {
+      "call": "get_sales_navigator_lead_list",
+      "callback_id": "callback-4",
       "event": "framenavigated",
       "kind": "listener.add",
       "section": "lead_list"
@@ -100,7 +114,7 @@
     },
     {
       "call": "get_sales_navigator_lead_list",
-      "callback_id": "callback-2",
+      "callback_id": "callback-4",
       "event": "framenavigated",
       "kind": "listener.remove",
       "section": "lead_list"
@@ -125,14 +139,42 @@
     },
     {
       "call": "get_sales_navigator_lead_list",
+      "callback_id": "callback-2",
+      "event": "request",
+      "kind": "listener.remove",
+      "section": "lead_list"
+    },
+    {
+      "call": "get_sales_navigator_lead_list",
       "callback_id": "callback-3",
+      "event": "requestfailed",
+      "kind": "listener.remove",
+      "section": "lead_list"
+    },
+    {
+      "call": "get_sales_navigator_lead_list",
+      "callback_id": "callback-5",
       "event": "response",
       "kind": "listener.add",
       "section": "lead_list"
     },
     {
       "call": "get_sales_navigator_lead_list",
-      "callback_id": "callback-4",
+      "callback_id": "callback-6",
+      "event": "request",
+      "kind": "listener.add",
+      "section": "lead_list"
+    },
+    {
+      "call": "get_sales_navigator_lead_list",
+      "callback_id": "callback-7",
+      "event": "requestfailed",
+      "kind": "listener.add",
+      "section": "lead_list"
+    },
+    {
+      "call": "get_sales_navigator_lead_list",
+      "callback_id": "callback-8",
       "event": "framenavigated",
       "kind": "listener.add",
       "section": "lead_list"
@@ -196,7 +238,7 @@
     },
     {
       "call": "get_sales_navigator_lead_list",
-      "callback_id": "callback-4",
+      "callback_id": "callback-8",
       "event": "framenavigated",
       "kind": "listener.remove",
       "section": "lead_list"
@@ -214,8 +256,22 @@
     },
     {
       "call": "get_sales_navigator_lead_list",
-      "callback_id": "callback-3",
+      "callback_id": "callback-5",
       "event": "response",
+      "kind": "listener.remove",
+      "section": "lead_list"
+    },
+    {
+      "call": "get_sales_navigator_lead_list",
+      "callback_id": "callback-6",
+      "event": "request",
+      "kind": "listener.remove",
+      "section": "lead_list"
+    },
+    {
+      "call": "get_sales_navigator_lead_list",
+      "callback_id": "callback-7",
+      "event": "requestfailed",
       "kind": "listener.remove",
       "section": "lead_list"
     }
