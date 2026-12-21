@@ -478,6 +478,9 @@ class StructuredMessage(TypedDict, total=False):
     id: str
     sentAt: str
     body: str
+    # What LinkedIn shows for a message without a body (a shared post, say).
+    fallbackText: str
+    subject: str
     sender: MessagingParticipant
 
 
@@ -610,6 +613,17 @@ def build_structured_conversation(
             body = body.get("text")
         if isinstance(body, str) and body.strip():
             message["body"] = body
+        elif fallback := next(
+            (
+                text
+                for key in ("renderContentFallbackText", "footer")
+                if (text := _rich_text(item.get(key)))
+            ),
+            "",
+        ):
+            message["fallbackText"] = fallback
+        if subject := _rich_text(item.get("subject")):
+            message["subject"] = subject
         sender = _structured_participant(item.get("sender"))
         if sender:
             message["sender"] = sender

@@ -98,7 +98,7 @@ def test_unknown_facts_and_event_fallback_are_never_promoted_to_message_identity
         history=_history(),
     )
     assert result["participants"] == [{}, {}]
-    assert result["messages"] == [{}]
+    assert result["messages"] == [{"fallbackText": "Attachment"}]
     assert (
         payload.format_message_elements(
             [{"renderContentFallbackText": {"text": "Attachment"}}]

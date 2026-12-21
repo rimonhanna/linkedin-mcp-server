@@ -13,7 +13,10 @@ import re
 import anyio
 import anyio.lowlevel
 
-from linkedin_mcp_server.core.exceptions import LinkedInScraperException
+from linkedin_mcp_server.core.exceptions import (
+    LinkedInScraperException,
+    RateLimitError,
+)
 from linkedin_mcp_server.pacing import note_throttle_signal
 from linkedin_mcp_server.scraping.messaging_payload import (
     HistoryStopReason,
@@ -173,6 +176,16 @@ def _verified_message_batch(
             and item.get("backendConversationUrn") in expected_urns
             for item in elements
         )
+    )
+
+
+def _refused(what: str, status: Any) -> LinkedInScraperException:
+    """The error for a non-2xx answer; a 429 also counts toward the cooldown."""
+    if status == 429:
+        note_throttle_signal("http_429")
+        return RateLimitError(f"{what} (HTTP 429).")
+    return LinkedInScraperException(
+        f"{what} (HTTP {status if isinstance(status, int) else 'unknown'})."
     )
 
 
@@ -447,8 +460,8 @@ class MessagingApiCapture:
         status = result.get("status") if isinstance(result, dict) else None
         payload = result.get("payload") if isinstance(result, dict) else None
         if not isinstance(status, int) or not 200 <= status < 300:
-            raise LinkedInScraperException(
-                "LinkedIn refused the passive conversation read."
+            raise _refused(
+                "LinkedIn refused the passive conversation-message read", status
             )
         if not isinstance(payload, dict) or not _verified_message_batch(
             payload,
@@ -582,9 +595,8 @@ class MessagingApiCapture:
             status = result.get("status")
             payload = result.get("payload")
             if not isinstance(status, int) or not 200 <= status < 300:
-                raise LinkedInScraperException(
-                    "LinkedIn refused the passive conversation history read"
-                    f" (HTTP {status if isinstance(status, int) else 'unknown'})."
+                raise _refused(
+                    "LinkedIn refused the passive conversation history read", status
                 )
             if not _verified_message_batch(
                 payload,

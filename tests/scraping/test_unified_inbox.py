@@ -304,6 +304,7 @@ def _sn_chat(*messages: tuple[str, str, bool], member: int = 101):
             "participants": [{"leadId": "x", "memberId": member, "name": "Alice"}],
             "messages": [
                 {"id": at, "sentAt": at, "body": body, "fromViewer": mine}
+                | ({} if mine else {"senderLeadId": "x"})
                 for at, body, mine in messages
             ],
             "history": {"batches": 1, "complete": True},
@@ -357,6 +358,32 @@ class TestOneChat:
             )
         )
         assert len(result["conversation"]["messages"]) == 2
+
+    def test_a_message_without_a_body_shows_linkedins_own_text(self):
+        chat = _li_chat(("2026-01-01T10:00:00Z", "", ALICE))
+        del chat["conversation"]["messages"][0]["body"]
+        chat["conversation"]["messages"][0]["fallbackText"] = "Alice shared a post"
+        (message,) = _chat((LI_REF, chat))["conversation"]["messages"]
+        assert message["body"] == "Alice shared a post"
+
+    def test_a_sales_navigator_message_without_an_author_is_nobodys(self):
+        chat = _sn_chat(("2026-01-01T10:00:00Z", "You accepted", False))
+        del chat["conversation"]["messages"][0]["senderLeadId"]
+        result = _chat((SN_REF, chat))
+        assert result["conversation"]["messages"][0]["fromViewer"] is None
+        assert "Alice" not in result["sections"]["conversation"]
+
+    def test_a_confirmed_mark_read_is_reported(self):
+        chat = _sn_chat(("2026-01-01T10:00:00Z", "hi", True)) | {"marked_read": True}
+        (thread,) = _chat((SN_REF, chat))["conversation"]["threads"]
+        assert thread["markedRead"] is True
+        inbox = build_unified_inbox(
+            {
+                "linkedin": LI_RESULT,
+                "sales_navigator": SN_RESULT | {"marked_read": True},
+            }
+        )
+        assert inbox["marked_read"] is True
 
     def test_another_persons_thread_is_left_out(self):
         result = _chat(
@@ -557,6 +584,30 @@ class TestConversationTool:
             "linkedin.2-b",
             "sales_navigator.2-sn",
         }
+
+    async def test_a_thread_named_twice_is_read_once(self, mock_context):
+        extractor = MagicMock()
+        extractor.get_conversation = AsyncMock(return_value=_li_chat())
+        fn = await _tool_fn("get_unified_conversation")
+        url = "https://www.linkedin.com/messaging/thread/2-li/"
+        await fn(mock_context, 101, ["2-li", url], extractor=extractor)
+        extractor.get_conversation.assert_awaited_once()
+
+    async def test_the_time_limit_keeps_the_threads_already_read(
+        self, mock_context, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "linkedin_mcp_server.tools.unified_inbox._deadline", lambda timeout: 0.0
+        )
+        extractor = MagicMock()
+        extractor.get_conversation = AsyncMock(
+            return_value=_li_chat(("2026-01-01T10:00:00Z", "one", ALICE))
+        )
+        fn = await _tool_fn("get_unified_conversation")
+        result = await fn(mock_context, 101, ["2-a", "2-b"], extractor=extractor)
+        extractor.get_conversation.assert_awaited_once()
+        assert len(result["conversation"]["messages"]) == 1
+        assert "time limit" in result["section_errors"]["linkedin.2-b"]["error_message"]
 
     async def test_no_thread_ids_is_refused_before_the_browser(self, mock_context):
         fn = await _tool_fn("get_unified_conversation")

@@ -237,6 +237,7 @@ def build_unified_inbox(
     """The unified result from each source's result or the error it raised."""
     per_source: dict[Source, list[UnifiedRow]] = {}
     section_errors: dict[str, Any] = {}
+    marked_read = False
     for source in SOURCES:
         outcome = results.get(source)
         if outcome is None:
@@ -246,6 +247,7 @@ def build_unified_inbox(
             continue
         reader = linkedin_rows if source == "linkedin" else sales_navigator_rows
         per_source[source] = reader(outcome)
+        marked_read = marked_read or outcome.get("marked_read") is True
         for name, entry in (outcome.get("section_errors") or {}).items():
             section_errors[f"{source}.{name}"] = entry
     conversations = join_people(merge_rows(*per_source.values()))
@@ -254,6 +256,8 @@ def build_unified_inbox(
         "sections": {},
         "conversations": conversations,
     }
+    if marked_read:
+        result["marked_read"] = True
     if text := render_rows(conversations):
         result["sections"]["inbox"] = text
     if section_errors:
@@ -336,6 +340,8 @@ def _thread_messages(
             name = _str(sender.get("name")) if isinstance(sender, dict) else None
         else:
             from_viewer = item.get("fromViewer") is True
+            if not from_viewer and _str(item.get("senderLeadId")) is None:
+                from_viewer = None
             name = _str(item.get("senderName"))
         message: UnifiedMessage = {
             "source": source,
@@ -343,7 +349,7 @@ def _thread_messages(
             "sentAt": _str(item.get("sentAt")),
             "fromViewer": from_viewer,
             "senderName": name,
-            "body": item.get("body") if isinstance(item.get("body"), str) else "",
+            "body": _str(item.get("body")) or _str(item.get("fallbackText")) or "",
         }
         if (subject := _str(item.get("subject"))) is not None:
             message["subject"] = subject
@@ -418,7 +424,10 @@ def build_unified_conversation(
             )
             if found == member_id:
                 name = name or _str(person.get("name"))
-        threads.append({**ref, "history": thread.get("history")})
+        entry = {**ref, "history": thread.get("history")}
+        if outcome.get("marked_read") is True:
+            entry["markedRead"] = True
+        threads.append(entry)
         chats.append(_thread_messages(ref["source"], thread, member_id))
     messages = interleave(chats)
     result: dict[str, Any] = {

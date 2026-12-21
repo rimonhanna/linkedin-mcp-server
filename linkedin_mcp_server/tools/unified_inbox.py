@@ -8,6 +8,7 @@ they return. Read-only: no read marks a conversation read.
 """
 
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Annotated, Any
 
@@ -128,7 +129,8 @@ def register_unified_inbox_tools(
             limit: Maximum conversations read from each inbox (1-100, default 20)
 
         Returns:
-            Dict with url, sections (inbox -> one line per person),
+            Dict with url, sections (inbox -> one line per person), marked_read
+            (only when LinkedIn confirmed a mark-read anyway),
             conversations (newest first: sources, threads [source
             linkedin|sales_navigator, id, lastActivityAt, unread, preview],
             participants [name, memberId, profileId and/or leadId],
@@ -218,7 +220,8 @@ def register_unified_inbox_tools(
         messages oldest first; a message both inboxes hold appears once. Unread
         conversations stay unread. A thread that is not proven by member id to
         be one-to-one with this person is left out and reported. A rate limit,
-        account restriction or cooldown stops the reads that remain. Do not
+        account restriction, cooldown or the call's time limit stops the reads
+        that remain. Do not
         retry before a reported cooldown ends.
 
         Args:
@@ -229,7 +232,8 @@ def register_unified_inbox_tools(
 
         Returns:
             Dict with url, sections (conversation -> text), conversation
-            (memberId, name, threads [source, id, history], messages oldest
+            (memberId, name, threads [source, id, history, markedRead only when
+            LinkedIn confirmed a mark-read anyway], messages oldest
             first [source, id, sentAt, fromViewer, senderName, body, subject,
             inmail]; fromViewer is null when the sender is not named by id)
             and, for a thread not read or left out, section_errors keyed
@@ -245,6 +249,8 @@ def register_unified_inbox_tools(
                 {"source": "sales_navigator", "id": normalize_sales_thread_id(value)}
                 for value in sales_navigator_thread_ids or []
             ]
+            # One thread named twice (an id and its URL) is read once.
+            refs = [ref for i, ref in enumerate(refs) if ref not in refs[:i]]
             if not refs:
                 raise InvalidReferenceError(
                     "Provide at least one of linkedin_thread_ids or "
@@ -257,7 +263,13 @@ def register_unified_inbox_tools(
             logger.info("Fetching unified conversation (%d threads)", len(refs))
             reads: list[tuple[ThreadRef, dict[str, Any] | Exception]] = []
             skipped: Exception | None = None
+            slowest = 0.0
             for done, ref in enumerate(refs):
+                started = time.monotonic()
+                if skipped is None and done and started + slowest > deadline:
+                    skipped = LinkedInScraperException(
+                        "Not read: the time limit of this call was reached."
+                    )
                 if skipped is not None:
                     reads.append((ref, skipped))
                     continue
@@ -281,6 +293,7 @@ def register_unified_inbox_tools(
                 except (LinkedInScraperException, AccountCooldownError) as e:
                     logger.warning("Unified conversation: a thread failed: %s", e)
                     outcome = e
+                slowest = max(slowest, time.monotonic() - started)
                 reads.append((ref, outcome))
                 skipped = _next_read_skipped(outcome)
 
