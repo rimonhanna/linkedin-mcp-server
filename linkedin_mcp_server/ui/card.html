@@ -494,17 +494,16 @@
       head.append(open);
     }
     root.append(head);
-    const facts = el("dl", { class: "facts" });
-    for (const [key, label] of [["current_company", "Company"], ["education", "Education"]]) {
-      const item = profile[key];
-      if (!item || !str(item.name)) continue;
+    const company = profile.current_company;
+    if (company && str(company.name)) {
+      const facts = el("dl", { class: "facts" });
       const fact = el("div", { class: "fact" });
       const value = el("dd");
-      value.append(item.url ? link(item.url, str(item.name)) : el("span", {}, str(item.name)));
-      fact.append(el("dt", {}, label), value);
+      value.append(company.url ? link(company.url, str(company.name)) : el("span", {}, str(company.name)));
+      fact.append(el("dt", {}, "Company"), value);
       facts.append(fact);
+      root.append(facts);
     }
-    if (facts.childElementCount) root.append(facts);
     const stats = [];
     const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
     if (num(profile.followers) != null) stats.push([num(profile.followers).toLocaleString(), "followers"]);
@@ -770,10 +769,20 @@
     root.append(block);
   }
 
-  function renderSections(sections, main) {
+  // About, then experience, then education; the rest as it came.
+  const SECTION_ORDER = ["main_profile", "experience", "education"];
+
+  function renderSections(sections, main, profile) {
     const raw = [];
-    for (const [name, text] of Object.entries(sections)) {
-      if (name === main) continue;
+    const school = profile && profile.education;
+    const names = [...SECTION_ORDER, ...Object.keys(sections).filter((n) => !SECTION_ORDER.includes(n))];
+    for (const name of names) {
+      if (name === "education" && !(name in sections) && school && typeof school.name === "string" && school.name.trim()) {
+        // Not asked for in full: the page header still names the school.
+        section("Education").append(school.url ? link(school.url, school.name) : el("p", {}, school.name));
+      }
+      if (name === main || !(name in sections)) continue;
+      const text = sections[name];
       const jobs = name === "experience" ? readJobs(text) : null;
       const posts = name === "posts" ? readPosts(text) : null;
       if (jobs) renderJobs(jobs);
@@ -831,7 +840,7 @@
       renderProse(root, text.slice(text.split("\n", 1)[0].length), "");
     }
     if (inbox || chat || rows.length) rawText(Object.entries(sections));
-    else renderSections(sections, main);
+    else renderSections(sections, main, profile);
     addMoreButtons();
     if (!names.length && data.text) root.append(el("pre", {}, String(data.text)));
     const errors = data.section_errors && typeof data.section_errors === "object" ? Object.keys(data.section_errors) : [];
