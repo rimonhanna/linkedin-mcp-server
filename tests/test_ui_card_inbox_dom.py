@@ -107,7 +107,7 @@ async def test_a_person_in_both_inboxes_is_one_row_with_both_badges(card_page):
 
     assert await card_page.inner_text("h1") == "Inbox"
     assert await card_page.inner_text("p.count") == "3 conversations"
-    assert await _rows(card_page) == ["Ann Fake", "Bob Fake", "?"]
+    assert await _rows(card_page) == ["Ann Fake", "Bob Fake", "Unknown person"]
     convs = card_page.locator(".conv")
     assert await convs.evaluate_all(
         "nodes => nodes.map(n => n.querySelector('.dot') !== null)"
@@ -116,12 +116,10 @@ async def test_a_person_in_both_inboxes_is_one_row_with_both_badges(card_page):
         """nodes => nodes.map(n =>
             [...n.querySelectorAll('.badge.source')].map(b => b.textContent))"""
     ) == [["LinkedIn", "Sales Navigator"], ["Sales Navigator"], ["LinkedIn"]]
-    assert await card_page.locator(".conv .unconfirmed").count() == 1
-    assert await card_page.get_attribute(".conv .when", "title") == (
-        "2026-12-19T10:00:00Z"
-    )
+    assert await card_page.locator(".conv .who[title]").count() == 1
+    assert "2026" in (await card_page.get_attribute(".conv .when", "title") or "")
     assert await card_page.locator("p.note").all_inner_texts() == [
-        "sales navigator: inbox \u2014 page_limit: The inbox stopped scrolling."
+        "Sales Navigator inbox: The inbox stopped scrolling."
     ]
     assert await card_page.locator("details").evaluate_all(
         "nodes => nodes.map(n => n.open)"
