@@ -11,11 +11,11 @@
   :root {
     color-scheme: light dark;
     --bg: var(--color-background-primary, #ffffff);
-    --bg2: var(--color-background-secondary, #f4f4f5);
     --fg: var(--color-text-primary, #18181b);
     --fg2: var(--color-text-secondary, #52525b);
-    --line: var(--color-border-primary, #e4e4e7);
     --accent: var(--color-text-info, #0a66c2);
+    --bg2: color-mix(in srgb, var(--fg) 6%, transparent);
+    --line: color-mix(in srgb, var(--fg) 14%, transparent);
     --radius: var(--border-radius-lg, 10px);
     --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
   }
@@ -23,31 +23,87 @@
   :root[data-theme="dark"] {
     color-scheme: dark;
     --bg: var(--color-background-primary, #18181b);
-    --bg2: var(--color-background-secondary, #27272a);
     --fg: var(--color-text-primary, #f4f4f5);
     --fg2: var(--color-text-secondary, #a1a1aa);
-    --line: var(--color-border-primary, #3f3f46);
     --accent: var(--color-text-info, #70b5f9);
   }
   html, body { margin: 0; padding: 0; background: transparent; }
-  body { font: 14px/1.45 var(--font); color: var(--fg); }
-  .card { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
-  h1 { font-size: 17px; margin: 0 0 2px; }
+  body { font: 14px/1.5 var(--font); color: var(--fg); -webkit-font-smoothing: antialiased; }
+  .card { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  h1 { font-size: 20px; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; margin: 0 0 4px; text-wrap: balance; }
+  h2 { font-size: 15px; line-height: 1.3; font-weight: 650; margin: 0 0 12px; }
+  h3 { font-size: 14px; line-height: 1.4; font-weight: 600; margin: 0; }
+  p { margin: 0; }
   .sub { color: var(--fg2); margin: 0 0 10px; }
   a { color: var(--accent); text-decoration: none; cursor: pointer; }
   a:hover { text-decoration: underline; }
-  details { border-top: 1px solid var(--line); padding: 6px 0; }
-  summary { cursor: pointer; font-weight: 600; text-transform: capitalize; }
-  pre { white-space: pre-wrap; word-wrap: break-word; font: inherit; margin: 6px 0 0; color: var(--fg); }
-  .more { margin-top: 6px; background: none; border: 1px solid var(--line); color: var(--accent); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
-  .warn { color: var(--fg2); font-size: 12px; margin-top: 8px; }
+  :focus { outline: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .more { display: block; margin-top: 4px; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+  .more:hover { text-decoration: underline; }
+  .warn { color: var(--fg2); font-size: 12px; margin-top: 12px; }
   .empty { color: var(--fg2); }
-  .stats { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; }
-  .stat b { font-size: 15px; }
-  .stat span { color: var(--fg2); font-size: 12px; margin-left: 4px; }
-  .aff { margin: 0 0 4px; }
-  .aff span.k { color: var(--fg2); font-size: 12px; margin-right: 6px; }
-  .count { color: var(--fg2); font-size: 12px; margin: 0 0 6px; }
+  .count { color: var(--fg2); font-size: 13px; margin: 0 0 10px; }
+
+  /* Who this is */
+  .person { display: grid; grid-template-columns: auto 1fr auto; gap: 0 14px; align-items: start; }
+  .initials { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .person .headline { max-width: 60ch; }
+  .person .place { color: var(--fg2); font-size: 13px; margin-top: 2px; }
+  .open { font-size: 13px; white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+  .open:hover { background: var(--bg2); text-decoration: none; }
+  .facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 16px 0 0; }
+  .facts dt { color: var(--fg2); font-size: 12px; }
+  .facts dd { margin: 0; font-weight: 500; }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 14px 0 0; }
+  .stat b { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--fg2); font-size: 13px; margin-left: 5px; }
+
+  .title-row { display: flex; justify-content: space-between; align-items: start; gap: 14px; }
+  .section { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 18px; }
+  .prose { max-width: 72ch; }
+  .prose p { white-space: pre-line; overflow-wrap: anywhere; }
+  .prose p + p { margin-top: 8px; }
+  .long { color: var(--fg2); max-width: 72ch; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .long.open-text { display: block; }
+
+  /* Career: dates in their own column, one rail per employer */
+  .jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; }
+  .job { display: grid; grid-template-columns: 146px 1fr; column-gap: 16px; }
+  .job > .employer { grid-column: 2; margin-bottom: 8px; }
+  .employer .tenure { color: var(--fg2); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  .role { display: contents; }
+  .role-when { color: var(--fg2); font-size: 13px; line-height: 21px; font-variant-numeric: tabular-nums; }
+  .role-when span { display: block; white-space: nowrap; }
+  .role-what { position: relative; padding: 0 0 16px 18px; min-width: 0; }
+  .role-what::before { content: ""; position: absolute; left: 0; top: 6px; width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--fg2); background: var(--bg); z-index: 1; }
+  .role-what::after { content: ""; position: absolute; left: 4px; top: 10px; bottom: -6px; width: 1px; background: var(--line); }
+  .role:last-child .role-what { padding-bottom: 0; }
+  .role:last-child .role-what::after { display: none; }
+  .job.now .role:first-of-type .role-what::before { border-color: var(--accent); background: var(--accent); }
+  .role-what .where { color: var(--fg2); font-size: 13px; }
+  .role-what .long { margin-top: 6px; }
+  .role-what .skills { color: var(--fg2); font-size: 12px; margin-top: 6px; }
+
+  .posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+  .post { display: grid; grid-template-columns: 146px 1fr; column-gap: 16px; }
+  .post .age { color: var(--fg2); font-size: 13px; line-height: 21px; }
+  .post .long { color: var(--fg); }
+  .post .tally { color: var(--fg2); font-size: 12px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 0 14px; font-variant-numeric: tabular-nums; }
+  .post .shared { color: var(--fg2); font-size: 13px; margin-top: 4px; }
+
+  details.raw { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 12px; color: var(--fg2); font-size: 12px; }
+  .raw summary { cursor: pointer; width: fit-content; }
+  .raw pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 10px 0 0; max-height: 320px; overflow-y: auto; }
+  @media (max-width: 520px) {
+    .card { padding: 16px; }
+    .person { grid-template-columns: auto 1fr; }
+    .person .open { grid-column: 2; justify-self: start; margin-top: 10px; }
+    .job, .post { grid-template-columns: 1fr; }
+    .job > .employer { grid-column: 1; }
+    .role-when { padding-left: 18px; }
+    .role-when span { display: inline; margin-right: 8px; }
+  }
   .table-wrap { overflow-x: auto; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 6px; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; }
   th, td { text-align: left; vertical-align: top; padding: 5px 8px; border-bottom: 1px solid var(--line); }
@@ -56,8 +112,8 @@
   td.num { text-align: right; white-space: nowrap; }
   td.name { min-width: 9em; }
   .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 12em; max-width: 26em; }
-  .convs { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
-  .conv { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  .convs { list-style: none; margin: 0; padding: 0; }
+  .conv { padding: 10px 0; border-bottom: 1px solid var(--line); }
   .conv:last-child { border-bottom: none; }
   .conv-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
   .conv .who { font-weight: 600; }
@@ -67,14 +123,14 @@
   .conv .clamp { min-width: 0; max-width: none; color: var(--fg2); font-size: 13px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; align-self: center; }
   .badge { font-size: 11px; color: var(--fg2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
-  .unconfirmed { color: var(--fg2); font-size: 12px; cursor: help; }
   .chat { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .msg { max-width: 85%; align-self: flex-start; }
   .msg.mine { align-self: flex-end; }
   .msg-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; color: var(--fg2); font-size: 12px; }
   .msg .subject { font-weight: 600; font-size: 13px; }
+  h4 { font-size: 14px; line-height: 1.5; font-weight: 600; margin: 0; }
   .bubble { background: var(--bg2); border-radius: 10px; padding: 6px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .msg.mine .bubble { border: 1px solid var(--accent); }
+  .msg.mine .bubble { background: color-mix(in srgb, var(--accent) 22%, transparent); }
   .note { color: var(--fg2); font-size: 12px; margin: 0 0 6px; }
 </style>
 </head>
@@ -231,13 +287,15 @@
   }
 
   function renderTable(spec, rows) {
+    // A column LinkedIn filled for nobody says nothing.
+    const columns = spec.columns.filter((col) => rows.some((row) => !blank(col.get(row))));
     const wrap = el("div", { class: "table-wrap" });
     const table = el("table");
     const headRow = el("tr");
     const body = el("tbody");
     let sortCol = -1;
     let ascending = true;
-    const heads = spec.columns.map((col, index) => {
+    const heads = columns.map((col, index) => {
       const th = el("th", { scope: "col", title: "Sort by " + col.label }, col.label);
       th.addEventListener("click", () => {
         ascending = sortCol === index ? !ascending : true;
@@ -267,7 +325,7 @@
     function fill() {
       let ordered = rows;
       if (sortCol >= 0) {
-        const col = spec.columns[sortCol];
+        const col = columns[sortCol];
         const key = col.sort || col.get;
         // Nulls stay last in both directions.
         ordered = rows.slice().sort((a, b) => {
@@ -277,12 +335,12 @@
         });
       }
       heads.forEach((th, index) => {
-        th.textContent = spec.columns[index].label + (index === sortCol ? (ascending ? " \u25B2" : " \u25BC") : "");
+        th.textContent = columns[index].label + (index === sortCol ? (ascending ? " \u25B2" : " \u25BC") : "");
         th.setAttribute("aria-sort", index === sortCol ? (ascending ? "ascending" : "descending") : "none");
       });
       body.replaceChildren(...ordered.map((row) => {
         const tr = el("tr");
-        for (const col of spec.columns) tr.append(cell(col, row));
+        for (const col of columns) tr.append(cell(col, row));
         return tr;
       }));
       reportSize();
@@ -313,6 +371,14 @@
     } catch (_) { return value; }
   }
 
+  // A list scans by day; the exact time is in the row's title.
+  function day(value) {
+    const date = new Date(value);
+    if (typeof value !== "string" || isNaN(date.getTime())) return null;
+    const year = date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" };
+    return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", ...year }).format(date);
+  }
+
   function participantsOf(row) {
     return Array.isArray(row.participants) ? row.participants.filter((p) => p && typeof p === "object") : [];
   }
@@ -326,18 +392,17 @@
     if (unread) head.append(el("span", { class: "dot", title: "Unread", "aria-label": "Unread" }));
     const people = participantsOf(row);
     const names = people.map((p) => (typeof p.name === "string" && p.name.trim() ? p.name.trim() : "?")).join(", ");
-    head.append(el("span", { class: "who" }, names || "?"));
-    if (row.participantsUnconfirmed) {
-      head.append(el("span", { class: "unconfirmed", title: "Some participants could not be confirmed by id, so the list may be incomplete" }, "?"));
-    }
+    const who = el("span", { class: "who" }, names || "Unknown person");
+    if (row.participantsUnconfirmed) who.title = "LinkedIn did not confirm everyone in this conversation";
+    head.append(who);
     // A unified row is one person, whose threads may be in both inboxes.
     for (const source of Array.isArray(row.sources) ? row.sources : []) {
       if (SOURCES[source]) head.append(el("span", { class: "badge source" }, SOURCES[source]));
     }
     if (row.inmail) head.append(el("span", { class: "badge inmail" }, "InMail"));
     const at = row.lastActivityAt || row.lastMessageAt;
-    const shown = when(at);
-    if (shown) head.append(el("span", { class: "when", title: String(at) }, shown));
+    const shown = day(at);
+    if (shown) head.append(el("span", { class: "when", title: when(at) }, shown));
     li.append(head);
     if (typeof row.subject === "string" && row.subject) li.append(el("div", { class: "subject" }, row.subject));
     const preview = row.preview != null ? row.preview : row.lastMessagePreview;
@@ -353,25 +418,31 @@
     return parts.join(" · ");
   }
 
+  function renderTitle(title, url) {
+    const row = el("header", { class: "title-row" });
+    row.append(el("h1", {}, title));
+    if (url) {
+      const open = link(url, "Open on LinkedIn");
+      open.classList.add("open");
+      row.append(open);
+    }
+    root.append(row);
+  }
+
   function renderNotes(data) {
     const errors = data.section_errors && typeof data.section_errors === "object" ? data.section_errors : {};
     for (const [name, entry] of Object.entries(errors)) {
       const e = entry && typeof entry === "object" ? entry : {};
-      const label = name.replace(/_/g, " ").replace(/\./g, ": ");
-      const detail = [e.error_type, e.error_message].filter((v) => !blank(v)).map(String).join(": ");
-      root.append(el("p", { class: "note" }, label + (detail ? " \u2014 " + detail : "")));
+      const label = name.replace(/^linkedin\b/, "LinkedIn").replace(/^sales_navigator\b/, "Sales Navigator").replace(/[_.]/g, " ");
+      const detail = String(blank(e.error_message) ? (e.error_type || "") : e.error_message);
+      root.append(el("p", { class: "note" }, label[0].toUpperCase() + label.slice(1) + (detail ? ": " + detail : "")));
     }
   }
 
   function renderInbox(data, rows) {
-    root.append(el("h1", {}, "Inbox"));
+    renderTitle("Inbox", data.url);
     root.append(el("p", { class: "count" }, inboxCount(data, rows)));
     renderNotes(data);
-    if (data.url) {
-      const p = el("p", { class: "sub" });
-      p.append(link(data.url, "Open on LinkedIn"));
-      root.append(p);
-    }
     if (!rows.length) {
       root.append(el("p", { class: "empty" }, "No conversations."));
       return;
@@ -384,7 +455,7 @@
   }
 
   function renderChat(data, chat) {
-    root.append(el("h1", {}, typeof chat.name === "string" && chat.name ? chat.name : "Conversation"));
+    renderTitle(typeof chat.name === "string" && chat.name ? chat.name : "Conversation");
     const messages = chat.messages.filter((m) => m && typeof m === "object");
     root.append(el("p", { class: "count" }, messages.length + (messages.length === 1 ? " message" : " messages")));
     renderNotes(data);
@@ -408,9 +479,32 @@
 
   function renderProfile(profile, url) {
     const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
-    root.append(el("h1", {}, str(profile.name) || (url ? String(url) : "LinkedIn profile")));
-    if (str(profile.headline)) root.append(el("p", { class: "sub" }, str(profile.headline)));
-    if (str(profile.location)) root.append(el("p", { class: "sub" }, str(profile.location)));
+    const name = str(profile.name);
+    const head = el("header", { class: "person" });
+    const words = (name || "").split(/\s+/).filter(Boolean);
+    const initials = words.length ? [words[0], words.length > 1 ? words[words.length - 1] : ""].map((w) => [...w][0] || "").join("") : "?";
+    const who = el("div");
+    who.append(el("h1", {}, name || (url ? String(url) : "LinkedIn profile")));
+    if (str(profile.headline)) who.append(el("p", { class: "headline" }, str(profile.headline)));
+    if (str(profile.location)) who.append(el("p", { class: "place" }, str(profile.location)));
+    head.append(el("div", { class: "initials", "aria-hidden": "true" }, initials.toUpperCase()), who);
+    if (url) {
+      const open = link(url, "Open on LinkedIn");
+      open.classList.add("open");
+      head.append(open);
+    }
+    root.append(head);
+    const facts = el("dl", { class: "facts" });
+    for (const [key, label] of [["current_company", "Company"], ["education", "Education"]]) {
+      const item = profile[key];
+      if (!item || !str(item.name)) continue;
+      const fact = el("div", { class: "fact" });
+      const value = el("dd");
+      value.append(item.url ? link(item.url, str(item.name)) : el("span", {}, str(item.name)));
+      fact.append(el("dt", {}, label), value);
+      facts.append(fact);
+    }
+    if (facts.childElementCount) root.append(facts);
     const stats = [];
     const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
     if (num(profile.followers) != null) stats.push([num(profile.followers).toLocaleString(), "followers"]);
@@ -431,18 +525,270 @@
       }
       root.append(row);
     }
-    for (const [key, label] of [["current_company", "Company"], ["education", "Education"]]) {
-      const item = profile[key];
-      if (!item || !str(item.name)) continue;
-      const p = el("p", { class: "aff" });
-      p.append(el("span", { class: "k" }, label), item.url ? link(item.url, str(item.name)) : el("span", {}, str(item.name)));
-      root.append(p);
+  }
+
+  // --- Section text -------------------------------------------------------
+  // LinkedIn's page text, laid out. The structure comes from years, digits and
+  // blank lines; the few words below are en-US and only refine the layout.
+  // Text a reader here does not recognise is shown as plain paragraphs.
+  const JOB_TYPES = new Set(["Full-time", "Part-time", "Self-employed", "Freelance", "Contract", "Internship", "Apprenticeship", "Seasonal", "Temporary", "Permanent"]);
+  const WORKPLACES = /(?:^|· )(?:On-site|Hybrid|Remote)$/;
+  const PAGE_CHROME = /^(?:Load more|Show all.*|Show more|LinkedIn helped me get this job[^]*|… more|·)$/;
+
+  function blocksOf(text) {
+    return String(text || "").replace(/[\u200b\u200c\ufeff]/g, "").split(/\n[^\S\n]*\n/)
+      .map((b) => ({ text: b.trim(), icon: /^[^\S\n]/.test(b.replace(/^\n+/, "")) }))
+      .filter((b) => b.text && !PAGE_CHROME.test(b.text));
+  }
+
+  function dateRange(text) {
+    if (text.length > 90 || text.includes("\n")) return null;
+    const m = /^([^·]*\d{4}[^·]*?)(?:\s+·\s+([^·]*\d[^·]*))?$/.exec(text);
+    if (!m || !/(?:^|\D)(?:19|20)\d\d(?:\D|$)/.test(m[1])) return null;
+    if (!m[2] && !/\s[-–—]\s/.test(m[1])) return null;
+    return { span: m[1].trim().replace(/\s-\s/, " – "), length: m[2] || null };
+  }
+
+  const wordsOf = (text) => (text.match(/\p{L}+/gu) || []);
+  // "3 yrs 5 mos" in months, given which words this page uses in durations.
+  function months(text) {
+    let total = 0;
+    for (const m of text.matchAll(/(\d+)\s*(\p{L}+)/gu)) total += Number(m[1]) * (/^yr/.test(m[2]) ? 12 : 1);
+    return total;
+  }
+
+  /** Experience text as employers with their roles, or null when it has no dated role. */
+  function readJobs(text) {
+    const blocks = blocksOf(text);
+    const ranges = blocks.map((b) => dateRange(b.text));
+    const units = new Set(ranges.flatMap((r) => (r && r.length ? wordsOf(r.length) : [])));
+    const isTenure = (b) => b && b.text.length < 30 && /^\d/.test(b.text) && wordsOf(b.text).length > 0
+      && wordsOf(b.text).every((w) => units.has(w));
+    const jobs = [];
+    let group = null; // the employer whose several roles are being read
+    let bodyFrom = 0;
+    let last = null;
+    const finish = (role, from, to) => {
+      const rest = blocks.slice(from, to);
+      if (rest.length && rest[0].text.length < 80 && !rest[0].text.includes("\n") && !/[.!?:]$/.test(rest[0].text)
+          && (WORKPLACES.test(rest[0].text) || /^[^,]+(?:, [^,]+){1,2}(?: · .+)?$/.test(rest[0].text) || /\bArea$/.test(rest[0].text))) {
+        role.where = rest.shift().text;
+      }
+      const tail = rest[rest.length - 1];
+      if (tail && !tail.text.includes("\n") && (tail.icon || /^Skills: /.test(tail.text))) {
+        role.skills = rest.pop().text.replace(/^Skills: /, "").replace(/,? (?:and )?\+(\d+) skills$/, " and $1 more");
+      }
+      role.about = rest.map((b) => b.text).join("\n");
+    };
+    for (let i = 0; i < blocks.length; i++) {
+      if (!ranges[i]) continue;
+      let k = i - 1;
+      let type = null;
+      if (k >= bodyFrom && JOB_TYPES.has(blocks[k].text)) type = blocks[k--].text;
+      // An employer with several roles is a name, then its total time there.
+      let header = -1;
+      for (let h = Math.max(bodyFrom + 1, k - 2); h < k; h++) if (isTenure(blocks[h])) header = h;
+      let start;
+      let title;
+      if (header > 0) {
+        title = blocks[k];
+        start = header - 1;
+        group = { employer: blocks[start].text, tenure: blocks[header].text, left: months(blocks[header].text), roles: [] };
+        jobs.push(group);
+      } else {
+        const before = blocks[k];
+        const parts = before ? before.text.split(" · ") : [];
+        const named = parts.length > 1 && JOB_TYPES.has(parts[parts.length - 1]);
+        // Inside an employer's roles there is no company line; once their time
+        // adds up to the total there, the next role is somewhere else.
+        const inGroup = group && !named && (type || group.left > 1);
+        if (inGroup || k - 1 < bodyFrom) {
+          title = before;
+          start = k;
+          if (!inGroup) { group = null; jobs.push({ employer: null, roles: [] }); }
+        } else {
+          title = blocks[k - 1];
+          start = k - 1;
+          group = null;
+          if (named) type = parts.pop();
+          jobs.push({ employer: parts.join(" · "), roles: [] });
+        }
+      }
+      if (!title) return null;
+      if (last) finish(last, bodyFrom, start);
+      last = { title: title.text, type, span: ranges[i].span, length: ranges[i].length };
+      jobs[jobs.length - 1].roles.push(last);
+      if (group && ranges[i].length) group.left -= months(ranges[i].length);
+      bodyFrom = i + 1;
     }
-    if (url) {
-      const p = el("p", { class: "sub" });
-      p.append(link(url, "Open on LinkedIn"));
-      root.append(p);
+    if (!last) return null;
+    finish(last, bodyFrom, blocks.length);
+    return jobs;
+  }
+
+  /** Activity text as posts, or null when it is not in the measured shape. */
+  function readPosts(text) {
+    const posts = [];
+    for (const part of String(text || "").split(/^Feed post$/m).slice(1)) {
+      const lines = part.split("\n").map((l) => l.trim());
+      const ages = lines.flatMap((l, i) => (/^\d+\p{L}+ •/u.test(l) ? [i] : []));
+      if (!ages.length) continue;
+      const read = (from) => {
+        const body = [];
+        for (const line of lines.slice(from)) {
+          if (line === "… more" || /^[\d,.]+$/.test(line) || /^\u200b$/.test(line)) break;
+          if (line !== "Follow") body.push(line);
+        }
+        return body.join("\n").replace(/\u200b/g, "").replace(/\n{3,}/g, "\n\n").trim();
+      };
+      const post = { age: lines[ages[0]].split("•")[0].trim(), text: read(ages[0] + 1), shared: null };
+      if (ages.length > 1) {
+        // The shared post's author is the first line of the block above its age.
+        const above = lines.slice(ages[0] + 1, ages[1]);
+        const more = above.lastIndexOf("… more");
+        post.shared = above.slice(more + 1).find((l) => l && l !== "\u200b") || null;
+      }
+      // Four counters end a post, in a fixed order; an empty one is a lone
+      // zero-width space.
+      const run = /((?:^(?:[\d,.]+|\u200b)$\n?){4})/m.exec(lines.join("\n"));
+      if (run) post.tally = run[1].trim().split("\n").slice(0, 3).map((n) => (/\d/.test(n) ? n : null));
+      if (post.text || post.shared) posts.push(post);
     }
+    return posts.length ? posts : null;
+  }
+
+  /** The About text of a profile page: between its heading and the fold. */
+  function readAbout(text) {
+    const m = /^About\n\n([^]*?)(?:\n… more$|\n\n(?:Featured|Activity|Experience)$)/m.exec(String(text || ""));
+    return m ? m[1].trim() : null;
+  }
+
+  function longText(text) {
+    const box = el("div");
+    box.append(el("div", { class: "long" }, text));
+    return box;
+  }
+
+  // "Show more" only where the text is really cut, which only layout can say.
+  function addMoreButtons() {
+    for (const node of root.querySelectorAll(".long")) {
+      if (node.scrollHeight <= node.clientHeight + 1) continue;
+      const button = el("button", { class: "more", type: "button", "aria-expanded": "false" }, "Show more");
+      button.addEventListener("click", () => {
+        const open = node.classList.toggle("open-text");
+        button.textContent = open ? "Show less" : "Show more";
+        button.setAttribute("aria-expanded", String(open));
+        reportSize();
+      });
+      node.after(button);
+    }
+  }
+
+  function section(title) {
+    const node = el("section", { class: "section" });
+    node.append(el("h2", {}, title));
+    root.append(node);
+    return node;
+  }
+
+  /** The first items, and a button for the rest. */
+  function appendSome(parent, list, items, limit, noun) {
+    list.append(...items.slice(0, limit));
+    parent.append(list);
+    if (items.length <= limit) return;
+    const button = el("button", { class: "more", type: "button", style: "margin-top:14px" }, "Show all " + items.length + " " + noun);
+    button.addEventListener("click", () => {
+      list.append(...items.slice(limit));
+      button.remove();
+      for (const b of root.querySelectorAll(".long + .more")) b.remove();
+      for (const n of root.querySelectorAll(".open-text")) n.classList.remove("open-text");
+      addMoreButtons();
+      reportSize();
+    });
+    parent.append(button);
+  }
+
+  function renderJobs(jobs) {
+    const items = jobs.map((job, index) => {
+      const several = job.roles.length > 1;
+      const li = el("li", { class: index === 0 ? "job now" : "job" });
+      if (several) {
+        const head = el("h3", { class: "employer" }, job.employer);
+        if (job.tenure) head.append(el("span", { class: "tenure" }, job.tenure));
+        li.append(head);
+      }
+      for (const role of job.roles) {
+        const row = el("div", { class: "role" });
+        const dates = el("div", { class: "role-when" });
+        dates.append(el("span", {}, role.span));
+        if (role.length) dates.append(el("span", {}, role.length));
+        const what = el("div", { class: "role-what" });
+        what.append(el(several ? "h4" : "h3", { class: "title" }, role.title));
+        const place = [several ? null : job.employer, role.type].filter(Boolean).join(", ");
+        if (place) what.append(el("div", {}, place));
+        if (role.where) what.append(el("div", { class: "where" }, role.where));
+        if (role.about) what.append(longText(role.about));
+        if (role.skills) what.append(el("div", { class: "skills" }, role.skills));
+        row.append(dates, what);
+        li.append(row);
+      }
+      return li;
+    });
+    const node = section("Experience");
+    appendSome(node, el("ol", { class: "jobs" }), items, 4, "employers");
+  }
+
+  function renderPosts(posts) {
+    const items = posts.map((post) => {
+      const li = el("li", { class: "post" });
+      const main = el("div");
+      if (post.text) main.append(longText(post.text));
+      if (post.shared) main.append(el("div", { class: "shared" }, "Shared a post by " + post.shared));
+      const tally = el("div", { class: "tally" });
+      ["reactions", "comments", "reposts"].forEach((label, i) => {
+        const n = post.tally && post.tally[i];
+        if (n) tally.append(el("span", {}, n + " " + (n === "1" ? label.slice(0, -1) : label)));
+      });
+      if (tally.childElementCount) main.append(tally);
+      li.append(el("div", { class: "age" }, post.age), main);
+      return li;
+    });
+    appendSome(section("Posts"), el("ol", { class: "posts" }), items, 3, "posts");
+  }
+
+  function renderProse(node, text, skip) {
+    const blocks = blocksOf(text).map((b) => b.text).filter((t, i) => i > 0 || t.toLowerCase() !== skip);
+    const list = el("div", { class: "prose" });
+    appendSome(node, list, blocks.map((t) => el("p", {}, t)), 8, "paragraphs");
+  }
+
+  function rawText(entries) {
+    if (!entries.length) return;
+    const block = el("details", { class: "raw" });
+    block.append(el("summary", {}, "Original page text"));
+    block.append(el("pre", {}, entries.map(([, text]) => String(text || "").trim()).join("\n\n")));
+    root.append(block);
+  }
+
+  function renderSections(sections, main) {
+    const raw = [];
+    for (const [name, text] of Object.entries(sections)) {
+      if (name === main) continue;
+      const jobs = name === "experience" ? readJobs(text) : null;
+      const posts = name === "posts" ? readPosts(text) : null;
+      if (jobs) renderJobs(jobs);
+      else if (posts) renderPosts(posts);
+      else if (name === "main_profile") {
+        const about = readAbout(text);
+        if (about) section("About").append(longText(about));
+      } else {
+        const title = name.replace(/_/g, " ");
+        renderProse(section(title[0].toUpperCase() + title.slice(1)), text, title);
+        continue;
+      }
+      raw.push([name, text]);
+    }
+    rawText(raw);
   }
 
   function render(data) {
@@ -472,42 +818,21 @@
       if (rows.length) root.append(renderTable(spec, rows));
     } else if (spec) {
       const list = spec.list && data[spec.list] && data[spec.list].name;
-      root.append(el("h1", {}, list ? String(list) : spec.title));
+      renderTitle(list ? String(list) : spec.title, data.url);
       root.append(el("p", { class: "count" }, countLine(spec, data, rows)));
-      if (data.url) {
-        const p = el("p", { class: "sub" });
-        p.append(link(data.url, "Open on LinkedIn"));
-        root.append(p);
-      }
       if (rows.length) root.append(renderTable(spec, rows));
     } else if (!profile) {
       const lines = main ? String(sections[main] || "").split("\n").map((l) => l.trim()).filter(Boolean) : [];
-      const title = lines[0] || (data.url ? String(data.url) : "LinkedIn result");
-      root.append(el("h1", {}, title));
-      if (lines[1]) root.append(el("p", { class: "sub" }, lines[1]));
-      if (data.url) {
-        const p = el("p", { class: "sub" });
-        p.append(link(data.url, "Open on LinkedIn"));
-        root.append(p);
-      }
+      const title = lines.shift() || (data.url ? String(data.url) : "LinkedIn result");
+      renderTitle(title, data.url);
     }
-    for (const name of names) {
-      const block = el("details");
-      if (name === main) block.open = true;
-      block.append(el("summary", {}, name.replace(/_/g, " ")));
-      // ponytail: blank lines and lone separators only; no text-based noise
-      // filtering, which would be locale-dependent.
-      const body = String(sections[name] || "").split("\n").map((l) => l.trim()).filter((l) => l && l !== "·");
-      const limit = 12;
-      const pre = el("pre", {}, body.slice(0, limit).join("\n"));
-      block.append(pre);
-      if (body.length > limit) {
-        const more = el("button", { class: "more", type: "button" }, "Show all " + body.length + " lines");
-        more.addEventListener("click", () => { pre.textContent = body.join("\n"); more.remove(); reportSize(); });
-        block.append(more);
-      }
-      root.append(block);
+    if (main) {
+      const text = String(sections[main] || "").trim();
+      renderProse(root, text.slice(text.split("\n", 1)[0].length), "");
     }
+    if (inbox || chat || rows.length) rawText(Object.entries(sections));
+    else renderSections(sections, main);
+    addMoreButtons();
     if (!names.length && data.text) root.append(el("pre", {}, String(data.text)));
     const errors = data.section_errors && typeof data.section_errors === "object" ? Object.keys(data.section_errors) : [];
     if (errors.length && !inbox && !chat) root.append(el("p", { class: "warn" }, "Not read: " + errors.join(", ").replace(/_/g, " ")));
