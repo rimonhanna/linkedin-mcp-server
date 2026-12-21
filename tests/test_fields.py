@@ -104,9 +104,9 @@ def test_exact_tuple_contract_rejects_equal_tuple_subclasses():
 
 
 class TestParsePersonSections:
-    def test_none_returns_baseline_only(self):
+    def test_none_adds_experience(self):
         requested, unknown = parse_person_sections(None)
-        assert requested == {"main_profile"}
+        assert requested == {"main_profile", "experience"}
         assert unknown == []
 
     def test_empty_string_returns_baseline_only(self):

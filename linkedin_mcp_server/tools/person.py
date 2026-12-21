@@ -145,7 +145,8 @@ def register_person_tools(
                 The main profile page is always included.
                 Available sections: experience, education, interests, honors, volunteering, languages, certifications, skills, projects, contact_info, posts
                 Examples: "experience,education", "contact_info", "skills,projects", "honors,languages", "posts"
-                Default (None) scrapes only the main profile page.
+                Default (None) adds experience, one more page load. Pass
+                "main_profile" for the main profile page only.
             max_scrolls: Maximum pagination attempts per section to load more content.
                 On detail sections (experience, certifications, skills, etc.) this
                 is the max number of "Show more" button clicks. On activity/posts
@@ -685,7 +686,8 @@ def register_person_tools(
                 The main profile page is always included.
                 Available sections: experience, education, interests, honors, volunteering, languages, certifications, skills, projects, contact_info, posts
                 Examples: "experience,education", "contact_info", "skills,projects"
-                Default (None) scrapes only the main profile page.
+                Default (None) adds experience, one more page load. Pass
+                "main_profile" for the main profile page only.
             max_scrolls: Maximum pagination attempts per section (same as get_person_profile).
 
         Returns:

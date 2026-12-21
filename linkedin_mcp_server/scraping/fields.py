@@ -95,7 +95,9 @@ def parse_person_sections(
 ) -> tuple[set[str], list[str]]:
     """Parse comma-separated section names into a set of requested sections.
 
-    "main_profile" is always included. Empty/None returns {"main_profile"} only.
+    "main_profile" is always included. None adds "experience", because a
+    profile without its jobs reads as broken; an empty string, or naming only
+    "main_profile", keeps to the one page.
     Unknown section names are logged as warnings and returned.
 
     Returns:
@@ -103,6 +105,8 @@ def parse_person_sections(
     """
     requested: set[str] = {"main_profile"}
     unknown: list[str] = []
+    if sections is None:
+        requested.add("experience")
     if not sections:
         return requested, unknown
     for name in sections.split(","):

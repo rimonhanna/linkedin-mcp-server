@@ -69,11 +69,13 @@
 
   /* Career: dates in their own column, one rail per employer */
   .jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; }
-  .job { display: grid; grid-template-columns: 146px 1fr; column-gap: 16px; }
-  .job > .employer { grid-column: 2; margin-bottom: 8px; }
+  .job { display: grid; grid-template-columns: 160px 1fr; column-gap: 16px; }
+  .job > .employer { grid-column: 1 / -1; margin-bottom: 6px; }
   .employer .tenure { color: var(--fg2); font-weight: 400; font-size: 13px; margin-left: 8px; }
   .role { display: contents; }
   .role-when { color: var(--fg2); font-size: 13px; line-height: 21px; font-variant-numeric: tabular-nums; }
+  .role:not(:last-child) .role-when { padding-bottom: 14px; }
+  .role-when b { display: block; color: var(--fg); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
   .role-when span { display: block; white-space: nowrap; }
   .role-what { position: relative; padding: 0 0 16px 18px; min-width: 0; }
   .role-what::before { content: ""; position: absolute; left: 0; top: 6px; width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--fg2); background: var(--bg); z-index: 1; }
@@ -86,7 +88,7 @@
   .role-what .skills { color: var(--fg2); font-size: 12px; margin-top: 6px; }
 
   .posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
-  .post { display: grid; grid-template-columns: 146px 1fr; column-gap: 16px; }
+  .post { display: grid; grid-template-columns: 160px 1fr; column-gap: 16px; }
   .post .age { color: var(--fg2); font-size: 13px; line-height: 21px; }
   .post .long { color: var(--fg); }
   .post .tally { color: var(--fg2); font-size: 12px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 0 14px; font-variant-numeric: tabular-nums; }
@@ -100,8 +102,7 @@
     .person { grid-template-columns: auto 1fr; }
     .person .open { grid-column: 2; justify-self: start; margin-top: 10px; }
     .job, .post { grid-template-columns: 1fr; }
-    .job > .employer { grid-column: 1; }
-    .role-when { padding-left: 18px; }
+    .role .role-when, .role:not(:last-child) .role-when { padding: 0 0 0 18px; }
     .role-when span { display: inline; margin-right: 8px; }
   }
   .table-wrap { overflow-x: auto; margin: 0 0 8px; border: 1px solid var(--line); border-radius: 6px; }
@@ -561,8 +562,15 @@
     const blocks = blocksOf(text);
     const ranges = blocks.map((b) => dateRange(b.text));
     const units = new Set(ranges.flatMap((r) => (r && r.length ? wordsOf(r.length) : [])));
-    const isTenure = (b) => b && b.text.length < 30 && /^\d/.test(b.text) && wordsOf(b.text).length > 0
-      && wordsOf(b.text).every((w) => units.has(w));
+    // "3 yrs 5 mos", or "Permanent · 4 yrs 7 mos" when every role is of one type.
+    const tenureOf = (b) => {
+      const parts = b ? b.text.split(" · ") : [];
+      const time = parts.pop();
+      if (!time || time.length > 30 || !/^\d/.test(time) || parts.length > 1) return null;
+      if (parts.length && !JOB_TYPES.has(parts[0])) return null;
+      const words = wordsOf(time);
+      return words.length && words.every((w) => units.has(w)) ? { time, type: parts[0] || null } : null;
+    };
     const jobs = [];
     let group = null; // the employer whose several roles are being read
     let bodyFrom = 0;
@@ -586,13 +594,14 @@
       if (k >= bodyFrom && JOB_TYPES.has(blocks[k].text)) type = blocks[k--].text;
       // An employer with several roles is a name, then its total time there.
       let header = -1;
-      for (let h = Math.max(bodyFrom + 1, k - 2); h < k; h++) if (isTenure(blocks[h])) header = h;
+      for (let h = Math.max(bodyFrom + 1, k - 2); h < k; h++) if (tenureOf(blocks[h])) header = h;
       let start;
       let title;
       if (header > 0) {
         title = blocks[k];
         start = header - 1;
-        group = { employer: blocks[start].text, tenure: blocks[header].text, left: months(blocks[header].text), roles: [] };
+        const total = tenureOf(blocks[header]);
+        group = { employer: blocks[start].text, tenure: [total.type, total.time].filter(Boolean).join(", "), left: months(total.time), roles: [] };
         jobs.push(group);
       } else {
         const before = blocks[k];
@@ -664,7 +673,8 @@
 
   function longText(text) {
     const box = el("div");
-    box.append(el("div", { class: "long" }, text));
+    // A blank line inside the three shown would leave the cut on an empty row.
+    box.append(el("div", { class: "long" }, text.replace(/\n\s*\n/g, "\n")));
     return box;
   }
 
@@ -719,12 +729,12 @@
       for (const role of job.roles) {
         const row = el("div", { class: "role" });
         const dates = el("div", { class: "role-when" });
+        if (!several && job.employer) dates.append(el("b", {}, job.employer));
         dates.append(el("span", {}, role.span));
         if (role.length) dates.append(el("span", {}, role.length));
         const what = el("div", { class: "role-what" });
         what.append(el(several ? "h4" : "h3", { class: "title" }, role.title));
-        const place = [several ? null : job.employer, role.type].filter(Boolean).join(", ");
-        if (place) what.append(el("div", {}, place));
+        if (role.type) what.append(el("div", {}, role.type));
         if (role.where) what.append(el("div", { class: "where" }, role.where));
         if (role.about) what.append(longText(role.about));
         if (role.skills) what.append(el("div", { class: "skills" }, role.skills));

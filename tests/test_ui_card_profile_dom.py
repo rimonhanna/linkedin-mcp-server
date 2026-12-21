@@ -140,6 +140,18 @@ Owned the strategy.
 
 Skills: Testing
 
+Fakesoft
+
+Permanent · 1 yr 2 mos
+
+Lead Tester
+
+Jan 2016 - Aug 2016 · 8 mos
+
+Tester
+
+Jul 2015 - Dec 2015 · 6 mos
+
 Research Assistant
 
 Fake University
@@ -236,41 +248,81 @@ async def test_a_profile_renders_its_header(card_page):
 async def test_experience_is_laid_out_by_employer(card_page):
     await _render(card_page, RESULT | {"sections": {"experience": EXPERIENCE}})
 
-    await card_page.get_by_role("button", name="Show all 5 employers").click()
+    await card_page.get_by_role("button", name="Show all 6 employers").click()
     jobs = await card_page.locator(".job").evaluate_all(
         """nodes => nodes.map(n => [
-            n.querySelector('.employer')?.firstChild.textContent ?? null,
+            n.querySelector('.employer')?.textContent ?? null,
             [...n.querySelectorAll('.role')].map(r => [
+                [...r.querySelector('.role-when').children].map(c => c.textContent),
                 r.querySelector('.title').textContent,
-                r.querySelector('.title').nextElementSibling?.textContent ?? null,
-                r.querySelector('.role-when').firstChild.textContent])])"""
+                r.querySelector('.title').nextElementSibling?.textContent ?? null])])"""
     )
+    # The employer stands above the dates: in the role's own cell, or once
+    # over all the roles held there.
     assert jobs == [
         [
             None,
             [
                 [
+                    ["Acme Care Group", "Oct 2023 – Present", "3 yrs 3 mos"],
                     "Chief Testing Officer",
-                    "Acme Care Group, Full-time",
-                    "Oct 2023 – Present",
+                    "Full-time",
                 ]
             ],
         ],
-        [None, [["VP of Product", "Widgetly, Full-time", "Feb 2021 – Jul 2023"]]],
         [
-            "Vadeen",
+            None,
             [
-                ["VP of Product", "Full-time", "Sep 2020 – Jan 2021"],
-                ["VP of Marketing and Product", "Full-time", "Aug 2018 – Sep 2020"],
                 [
+                    ["Widgetly", "Feb 2021 – Jul 2023", "2 yrs 6 mos"],
+                    "VP of Product",
+                    "Full-time",
+                ]
+            ],
+        ],
+        [
+            "Vadeen3 yrs 5 mos",
+            [
+                [["Sep 2020 – Jan 2021", "5 mos"], "VP of Product", "Full-time"],
+                [
+                    ["Aug 2018 – Sep 2020", "2 yrs 2 mos"],
+                    "VP of Marketing and Product",
+                    "Full-time",
+                ],
+                [
+                    ["Sep 2017 – Aug 2018", "1 yr"],
                     "VP of Product Management",
                     "Owned the strategy.",
-                    "Sep 2017 – Aug 2018",
                 ],
             ],
         ],
-        [None, [["Research Assistant", "Fake University", "Jan 2008 – Sep 2008"]]],
-        [None, [["Consultant", "Greenfake Consulting", "May 2007 – Jan 2008"]]],
+        [
+            "FakesoftPermanent, 1 yr 2 mos",
+            [
+                [["Jan 2016 – Aug 2016", "8 mos"], "Lead Tester", None],
+                [["Jul 2015 – Dec 2015", "6 mos"], "Tester", None],
+            ],
+        ],
+        [
+            None,
+            [
+                [
+                    ["Fake University", "Jan 2008 – Sep 2008", "9 mos"],
+                    "Research Assistant",
+                    "Supported research.",
+                ]
+            ],
+        ],
+        [
+            None,
+            [
+                [
+                    ["Greenfake Consulting", "May 2007 – Jan 2008", "9 mos"],
+                    "Consultant",
+                    None,
+                ]
+            ],
+        ],
     ]
     first = card_page.locator(".role").first
     assert await first.locator(".where").inner_text() == (
