@@ -111,6 +111,10 @@ ENRICHMENT_TOOL_DELEGATES: dict[str, tuple[str, ...]] = {
 # Read tools that compose other tools' facade calls, one after the other.
 COMPOSED_TOOL_DELEGATES: dict[str, tuple[str, ...]] = {
     "get_unified_inbox": ("get_inbox", "get_sales_navigator_inbox"),
+    "get_unified_conversation": (
+        "get_conversation",
+        "get_sales_navigator_conversation",
+    ),
 }
 
 
@@ -183,7 +187,7 @@ async def test_registered_tools_and_extractor_delegates_are_counted_separately()
     tools = await create_mcp_server().list_tools()
     tool_names = {tool.name for tool in tools}
 
-    assert len(tool_names) == 62
+    assert len(tool_names) == 63
     assert tool_names == {
         *TOOL_DELEGATES,
         *ENRICHMENT_TOOL_DELEGATES,
@@ -192,7 +196,7 @@ async def test_registered_tools_and_extractor_delegates_are_counted_separately()
     }
     assert len(TOOL_DELEGATES) == 53
     assert len(ENRICHMENT_TOOL_DELEGATES) == 7
-    assert len(COMPOSED_TOOL_DELEGATES) == 1
+    assert len(COMPOSED_TOOL_DELEGATES) == 2
     assert TOOL_DELEGATES.keys().isdisjoint(ENRICHMENT_TOOL_DELEGATES)
     assert TOOL_DELEGATES.keys().isdisjoint(COMPOSED_TOOL_DELEGATES)
     assert set(TOOL_DELEGATES.values()) == TOOL_FACADE_METHODS

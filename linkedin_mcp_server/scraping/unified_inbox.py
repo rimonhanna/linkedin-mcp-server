@@ -1,9 +1,9 @@
-"""Merge the LinkedIn and Sales Navigator inbox reads into one list.
+"""Merge LinkedIn and Sales Navigator inboxes, and one person's threads.
 
-Pure: takes the two tools' results (or the error each raised) and never
-touches a page. A person is the same across the two inboxes only when the
-numeric member id says so; a name never joins two rows, because two members
-can share one and one member can be shown under two.
+Pure: takes the reads' results (or the error each raised) and never touches a
+page. A person is the same across the two inboxes only when the numeric member
+id says so; a name never joins two threads, because two members can share one
+and one member can be shown under two.
 """
 
 from __future__ import annotations
@@ -13,6 +13,10 @@ from typing import Any, Literal, NotRequired, TypedDict
 
 from linkedin_mcp_server.exceptions import AccountCooldownError, ActionLimitError
 from linkedin_mcp_server.scraping.contracts import limit_exceeded_section_error
+from linkedin_mcp_server.scraping.messaging_payload import (
+    member_id_from_profile_id,
+    participant_profile_id,
+)
 
 Source = Literal["linkedin", "sales_navigator"]
 SOURCES: tuple[Source, ...] = ("linkedin", "sales_navigator")
@@ -35,16 +39,28 @@ class UnifiedRow(TypedDict):
     participantsUnconfirmed: NotRequired[bool]
 
 
-class ConversationRef(TypedDict):
+class UnifiedThread(TypedDict):
     source: Source
     id: str
+    lastActivityAt: str | None
+    unread: bool | None
+    preview: str | None
 
 
-class Person(TypedDict):
-    memberId: int
-    name: str | None
+class UnifiedConversation(TypedDict):
+    """One person's threads, or one thread that could not be joined by id.
+
+    The row's own time, unread and preview describe all its ``threads``, which
+    are newest first.
+    """
+
     sources: list[Source]
-    conversations: list[ConversationRef]
+    threads: list[UnifiedThread]
+    participants: list[UnifiedParticipant]
+    lastActivityAt: str | None
+    unread: bool | None
+    preview: str | None
+    participantsUnconfirmed: NotRequired[bool]
 
 
 def _str(value: Any) -> str | None:
@@ -140,35 +156,66 @@ def merge_rows(*sources: list[UnifiedRow]) -> list[UnifiedRow]:
     )
 
 
-def group_people(rows: list[UnifiedRow]) -> list[Person]:
-    """One entry per member id, in the order the merged rows first name them.
+def _only_member(row: UnifiedRow) -> int | None:
+    """The member a one-to-one thread is with; None for anything else.
 
-    Only an equal ``memberId`` joins conversations; a participant without one
-    joins nothing, and its row stays in ``conversations`` alone.
+    An unconfirmed row may be a group whose other member was dropped, so it is
+    never taken for a one-to-one thread.
     """
-    people: dict[int, Person] = {}
+    if row.get("participantsUnconfirmed") or len(row["participants"]) != 1:
+        return None
+    return row["participants"][0]["memberId"]
+
+
+def _any_unread(values: list[bool | None]) -> bool | None:
+    if True in values:
+        return True
+    return None if None in values else False
+
+
+def join_people(rows: list[UnifiedRow]) -> list[UnifiedConversation]:
+    """One conversation per person, in the order the merged rows first name them.
+
+    Every one-to-one thread with an equal ``memberId`` joins, whichever inbox
+    it is in. Group threads and people without a member id stay on their own.
+    """
+    joined: list[UnifiedConversation] = []
+    by_member: dict[int, UnifiedConversation] = {}
     for row in rows:
-        for participant in row["participants"]:
-            member_id = participant["memberId"]
-            if member_id is None:
-                continue
-            person = people.setdefault(
-                member_id,
-                {
-                    "memberId": member_id,
-                    "name": participant["name"],
-                    "sources": [],
-                    "conversations": [],
-                },
-            )
-            if person["name"] is None:
-                person["name"] = participant["name"]
-            if row["source"] not in person["sources"]:
-                person["sources"].append(row["source"])
-            ref: ConversationRef = {"source": row["source"], "id": row["id"]}
-            if ref not in person["conversations"]:
-                person["conversations"].append(ref)
-    return list(people.values())
+        thread: UnifiedThread = {
+            "source": row["source"],
+            "id": row["id"],
+            "lastActivityAt": row["lastActivityAt"],
+            "unread": row["unread"],
+            "preview": row["preview"],
+        }
+        member_id = _only_member(row)
+        known = by_member.get(member_id) if member_id is not None else None
+        if known is None:
+            conversation: UnifiedConversation = {
+                "sources": [row["source"]],
+                "threads": [thread],
+                "participants": row["participants"],
+                "lastActivityAt": row["lastActivityAt"],
+                "unread": row["unread"],
+                "preview": row["preview"],
+            }
+            if row.get("participantsUnconfirmed"):
+                conversation["participantsUnconfirmed"] = True
+            joined.append(conversation)
+            if member_id is not None:
+                by_member[member_id] = conversation
+            continue
+        known["threads"].append(thread)
+        if row["source"] not in known["sources"]:
+            known["sources"].append(row["source"])
+        known["unread"] = _any_unread([item["unread"] for item in known["threads"]])
+        # The two inboxes name one member by different ids; keep both.
+        person, other = known["participants"][0], row["participants"][0]
+        merged: UnifiedParticipant = {**other, **person}
+        merged["name"] = person["name"] or other["name"]
+        known["participants"] = [merged]
+    return joined
 
 
 def source_error(error: Exception) -> dict[str, Any]:
@@ -201,32 +248,206 @@ def build_unified_inbox(
         per_source[source] = reader(outcome)
         for name, entry in (outcome.get("section_errors") or {}).items():
             section_errors[f"{source}.{name}"] = entry
-    rows = merge_rows(*per_source.values())
+    conversations = join_people(merge_rows(*per_source.values()))
     result: dict[str, Any] = {
         "url": "https://www.linkedin.com/messaging/",
         "sections": {},
-        "conversations": rows,
-        "people": group_people(rows),
+        "conversations": conversations,
     }
-    if text := render_rows(rows):
+    if text := render_rows(conversations):
         result["sections"]["inbox"] = text
     if section_errors:
         result["section_errors"] = section_errors
     return result
 
 
-def render_rows(rows: list[UnifiedRow]) -> str:
+def render_rows(rows: list[UnifiedConversation]) -> str:
     """One line per conversation, for clients that read only the text."""
     lines: list[str] = []
     for row in rows:
         names = ", ".join(p["name"] or "?" for p in row["participants"]) or "?"
         parts = [
-            row["source"],
+            "+".join(row["sources"]),
             names,
             row["lastActivityAt"] or "",
             "unread" if row["unread"] else "",
             row["preview"] or "",
-            row["id"],
+            " ".join(f"{t['source']}:{t['id']}" for t in row["threads"]),
         ]
         lines.append(" | ".join(part for part in parts if part))
     return "\n".join(lines)
+
+
+class ThreadRef(TypedDict):
+    source: Source
+    id: str
+
+
+class UnifiedMessage(TypedDict):
+    source: Source
+    id: str | None
+    sentAt: str | None
+    # None when the message names no sender by id.
+    fromViewer: bool | None
+    senderName: str | None
+    body: str
+    subject: NotRequired[str]
+    inmail: NotRequired[bool]
+
+
+def _linkedin_member(participant: Any) -> int | None:
+    """The member a get_conversation participant or sender names by id."""
+    if not isinstance(participant, dict):
+        return None
+    return member_id_from_profile_id(
+        participant_profile_id(
+            {
+                "entityUrn": participant.get("providerIdentity"),
+                "participantType": {
+                    "member": {"profileUrl": participant.get("profileUrl")}
+                },
+            }
+        )
+    )
+
+
+def _is_one_to_one(source: Source, thread: dict[str, Any], member_id: int) -> bool:
+    people = [p for p in thread.get("participants") or [] if isinstance(p, dict)]
+    if source == "sales_navigator":
+        # Sales Navigator already left the signed-in member out.
+        return [_member_id(p.get("memberId")) for p in people] == [member_id]
+    return (
+        len(people) == 2 and [_linkedin_member(p) for p in people].count(member_id) == 1
+    )
+
+
+def _thread_messages(
+    source: Source, thread: dict[str, Any], member_id: int
+) -> list[UnifiedMessage]:
+    messages: list[UnifiedMessage] = []
+    for item in thread.get("messages") or []:
+        if not isinstance(item, dict):
+            continue
+        if source == "linkedin":
+            sender = item.get("sender")
+            sender_id = _linkedin_member(sender)
+            # The thread is one-to-one, so any other member is the viewer.
+            from_viewer = None if sender_id is None else sender_id != member_id
+            name = _str(sender.get("name")) if isinstance(sender, dict) else None
+        else:
+            from_viewer = item.get("fromViewer") is True
+            name = _str(item.get("senderName"))
+        message: UnifiedMessage = {
+            "source": source,
+            "id": _str(item.get("id")),
+            "sentAt": _str(item.get("sentAt")),
+            "fromViewer": from_viewer,
+            "senderName": name,
+            "body": item.get("body") if isinstance(item.get("body"), str) else "",
+        }
+        if (subject := _str(item.get("subject"))) is not None:
+            message["subject"] = subject
+        if item.get("inmail") is True:
+            message["inmail"] = True
+        messages.append(message)
+    return messages
+
+
+def interleave(threads: list[list[UnifiedMessage]]) -> list[UnifiedMessage]:
+    """Oldest first; a message both inboxes hold is kept once.
+
+    The two inboxes write ids differently, so the same message is recognised by
+    its text and its second. Only across inboxes: one inbox repeating a text is
+    two messages. An undated message keeps its place after the one before it.
+    """
+    dated: list[tuple[float, UnifiedMessage]] = []
+    for messages in threads:
+        previous = float("-inf")
+        for message in messages:
+            instant = _instant(message["sentAt"])
+            previous = previous if instant is None else instant
+            dated.append((previous, message))
+    result: list[UnifiedMessage] = []
+    seen: dict[tuple[int, str], Source] = {}
+    for _, message in sorted(dated, key=lambda pair: pair[0]):
+        instant = _instant(message["sentAt"])
+        if instant is not None and message["body"]:
+            key = (int(instant), message["body"])
+            if seen.setdefault(key, message["source"]) != message["source"]:
+                continue
+        result.append(message)
+    return result
+
+
+def build_unified_conversation(
+    member_id: int, reads: list[tuple[ThreadRef, dict[str, Any] | Exception]]
+) -> dict[str, Any]:
+    """One chat from each thread's read, or the error it raised.
+
+    A thread that is not provably one-to-one with ``member_id`` is left out and
+    reported: merging it would put another person's words in this chat.
+    """
+    threads: list[dict[str, Any]] = []
+    chats: list[list[UnifiedMessage]] = []
+    section_errors: dict[str, Any] = {}
+    name: str | None = None
+    for ref, outcome in reads:
+        key = f"{ref['source']}.{ref['id']}"
+        if isinstance(outcome, Exception):
+            section_errors[key] = source_error(outcome)
+            continue
+        for section, entry in (outcome.get("section_errors") or {}).items():
+            section_errors[f"{key}.{section}"] = entry
+        thread = outcome.get("conversation")
+        if not isinstance(thread, dict) or not _is_one_to_one(
+            ref["source"], thread, member_id
+        ):
+            section_errors[key] = {
+                "error_type": "participant_unconfirmed",
+                "error_message": (
+                    "Left out: this thread could not be confirmed by member id "
+                    "as a one-to-one conversation with this person."
+                ),
+            }
+            continue
+        for person in thread["participants"]:
+            found = (
+                _linkedin_member(person)
+                if ref["source"] == "linkedin"
+                else _member_id(person.get("memberId"))
+            )
+            if found == member_id:
+                name = name or _str(person.get("name"))
+        threads.append({**ref, "history": thread.get("history")})
+        chats.append(_thread_messages(ref["source"], thread, member_id))
+    messages = interleave(chats)
+    result: dict[str, Any] = {
+        "url": "https://www.linkedin.com/messaging/",
+        "sections": {},
+        "conversation": {
+            "memberId": member_id,
+            "name": name,
+            "threads": threads,
+            "messages": messages,
+        },
+    }
+    if messages:
+        result["sections"]["conversation"] = "\n\n".join(
+            _render_message(message, name) for message in messages
+        )
+    if section_errors:
+        result["section_errors"] = section_errors
+    return result
+
+
+def _render_message(message: UnifiedMessage, name: str | None) -> str:
+    if message["fromViewer"]:
+        who = "You"
+    else:
+        who = message["senderName"] or (name if message["fromViewer"] is False else "?")
+    head = " | ".join(
+        part for part in (message["sentAt"], message["source"], who or "?") if part
+    )
+    return "\n".join(
+        part for part in (head, message.get("subject"), message["body"]) if part
+    )

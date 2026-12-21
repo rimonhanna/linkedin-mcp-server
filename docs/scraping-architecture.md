@@ -88,7 +88,7 @@ a page-owning collaborator.
 | `search_urls` | `COMPANY_INDUSTRY_IDS`, `COMPANY_SIZE_LETTERS`, `CONTENT_DATE_POSTED_MAP`, `CONTENT_TYPE_MAP`, `EXPERIENCE_LEVEL_MAP`, `JOB_DATE_POSTED_MAP`, `JOB_TYPE_MAP`, `NETWORK_TOKENS`, `SORT_BY_MAP`, `WORK_TYPE_MAP`, `as_list()`, `build_company_search_url()`, `build_content_search_url()`, `build_job_search_url()`, `build_people_search_url()`, `company_size_letters()`, `industry_ids()`, `network_tokens()`, `profile_languages()`, `require_company_criteria()`, `require_people_criteria()`, `school_id()` | `browser-free` |
 | `session` | `NAV_DELAY`, `ScrapingSession`, `nav_delay()` | `page-owning` |
 | `text` | `DETAIL_CAPTURE_EN_US`, `DetailCaptureTextTable`, `JOB_APPLY_EN_US`, `JOB_POSTING_EN_US`, `JOB_SEARCH_EN_US`, `JobApplyTextTable`, `JobPostingTextTable`, `JobSearchTextTable`, `SIDEBAR_CHROME_EN`, `SidebarChromeTable`, `filter_linkedin_noise_lines()`, `strip_conversation_chrome()`, `strip_linkedin_noise()`, `truncate_linkedin_noise()` | `browser-free` |
-| `unified_inbox` | `ConversationRef`, `Person`, `SOURCES`, `Source`, `UnifiedParticipant`, `UnifiedRow`, `build_unified_inbox()`, `group_people()`, `linkedin_rows()`, `merge_rows()`, `render_rows()`, `sales_navigator_rows()`, `source_error()` | `browser-free` |
+| `unified_inbox` | `SOURCES`, `Source`, `ThreadRef`, `UnifiedConversation`, `UnifiedMessage`, `UnifiedParticipant`, `UnifiedRow`, `UnifiedThread`, `build_unified_conversation()`, `build_unified_inbox()`, `interleave()`, `join_people()`, `linkedin_rows()`, `merge_rows()`, `render_rows()`, `sales_navigator_rows()`, `source_error()` | `browser-free` |
 
 ## Internal import graph
 
@@ -165,7 +165,7 @@ a page-owning collaborator.
 - `search_urls` -> `contracts`
 - `session` -> `rate_limit`
 - `text` -> _(none)_
-- `unified_inbox` -> `contracts`
+- `unified_inbox` -> `contracts`, `messaging_payload`
 
 ## `LinkedInExtractor` public coroutine surface
 
