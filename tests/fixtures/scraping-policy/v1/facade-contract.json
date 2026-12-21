@@ -1310,6 +1310,58 @@
           "type": "object"
         }
       },
+      "get_unified_conversation": {
+        "input": {
+          "additionalProperties": false,
+          "properties": {
+            "linkedin_thread_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 5,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Ids of the threads whose source is linkedin (up to 5)"
+            },
+            "member_id": {
+              "description": "The person's numeric memberId from get_unified_inbox",
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "sales_navigator_thread_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 5,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Ids of the threads whose source is sales_navigator (up to 5)"
+            }
+          },
+          "required": [
+            "member_id"
+          ],
+          "type": "object"
+        },
+        "output": {
+          "additionalProperties": true,
+          "type": "object"
+        }
+      },
       "get_unified_inbox": {
         "input": {
           "additionalProperties": false,

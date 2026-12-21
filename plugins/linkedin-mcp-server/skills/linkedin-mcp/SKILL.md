@@ -97,7 +97,8 @@ instances, clear profiles, or replace the user's browser session.
 - Jobs: `search_jobs`, `get_saved_jobs`, and `get_job_details`.
 - Content: `get_feed` and `search_posts`.
 - Messages: `get_inbox`, `get_conversation`, and `search_conversations`;
-  `get_unified_inbox` lists LinkedIn and Sales Navigator conversations together.
+  `get_unified_inbox` lists LinkedIn and Sales Navigator chats with one row per
+  person, and `get_unified_conversation` reads that person's threads as one chat.
 - Campaign Manager (read-only): `list_ad_accounts`, `list_campaigns`,
   `get_campaign`, `get_campaign_analytics`, `search_targeting_entities`,
   `list_audiences` and `list_sponsorable_posts` (the post URNs

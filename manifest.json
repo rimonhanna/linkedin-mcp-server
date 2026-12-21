@@ -117,7 +117,11 @@
     },
     {
       "name": "get_unified_inbox",
-      "description": "List recent LinkedIn and Sales Navigator conversations in one list, newest first, grouping a person's threads only by member id; unread stays unread (read-only)"
+      "description": "List recent LinkedIn and Sales Navigator conversations, one row per person, joining a person's threads only by member id; unread stays unread (read-only)"
+    },
+    {
+      "name": "get_unified_conversation",
+      "description": "Read one person's LinkedIn and Sales Navigator threads as one chat in time order; unread stays unread (read-only)"
     },
     {
       "name": "get_conversation",

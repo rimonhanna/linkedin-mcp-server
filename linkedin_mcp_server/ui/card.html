@@ -68,8 +68,13 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; align-self: center; }
   .badge { font-size: 11px; color: var(--fg2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
   .unconfirmed { color: var(--fg2); font-size: 12px; cursor: help; }
-  .group { font-weight: 600; font-size: 13px; margin: 8px 0 4px; display: flex; gap: 6px; align-items: baseline; }
-  .toggle { color: var(--fg2); font-size: 12px; margin: 0 0 6px; display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+  .chat { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 85%; align-self: flex-start; }
+  .msg.mine { align-self: flex-end; }
+  .msg-head { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; color: var(--fg2); font-size: 12px; }
+  .msg .subject { font-weight: 600; font-size: 13px; }
+  .bubble { background: var(--bg2); border-radius: 10px; padding: 6px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.mine .bubble { border: 1px solid var(--accent); }
   .note { color: var(--fg2); font-size: 12px; margin: 0 0 6px; }
 </style>
 </head>
@@ -312,7 +317,7 @@
     return Array.isArray(row.participants) ? row.participants.filter((p) => p && typeof p === "object") : [];
   }
 
-  function renderConversation(row, both) {
+  function renderConversation(row) {
     const li = el("li", { class: "conv" });
     // get_inbox says `read`; Sales Navigator and the unified rows say `unread`.
     const unread = typeof row.unread === "boolean" ? row.unread : row.read === false;
@@ -325,11 +330,11 @@
     if (row.participantsUnconfirmed) {
       head.append(el("span", { class: "unconfirmed", title: "Some participants could not be confirmed by id, so the list may be incomplete" }, "?"));
     }
-    if (SOURCES[row.source]) head.append(el("span", { class: "badge source" }, SOURCES[row.source]));
-    if (row.inmail) head.append(el("span", { class: "badge inmail" }, "InMail"));
-    if (people.some((p) => p.memberId != null && both.has(String(p.memberId)))) {
-      head.append(el("span", { class: "badge both", title: "This person is in both inboxes" }, "both inboxes"));
+    // A unified row is one person, whose threads may be in both inboxes.
+    for (const source of Array.isArray(row.sources) ? row.sources : []) {
+      if (SOURCES[source]) head.append(el("span", { class: "badge source" }, SOURCES[source]));
     }
+    if (row.inmail) head.append(el("span", { class: "badge inmail" }, "InMail"));
     const at = row.lastActivityAt || row.lastMessageAt;
     const shown = when(at);
     if (shown) head.append(el("span", { class: "when", title: String(at) }, shown));
@@ -348,9 +353,7 @@
     return parts.join(" · ");
   }
 
-  function renderInbox(data, rows) {
-    root.append(el("h1", {}, "Inbox"));
-    root.append(el("p", { class: "count" }, inboxCount(data, rows)));
+  function renderNotes(data) {
     const errors = data.section_errors && typeof data.section_errors === "object" ? data.section_errors : {};
     for (const [name, entry] of Object.entries(errors)) {
       const e = entry && typeof entry === "object" ? entry : {};
@@ -358,6 +361,12 @@
       const detail = [e.error_type, e.error_message].filter((v) => !blank(v)).map(String).join(": ");
       root.append(el("p", { class: "note" }, label + (detail ? " \u2014 " + detail : "")));
     }
+  }
+
+  function renderInbox(data, rows) {
+    root.append(el("h1", {}, "Inbox"));
+    root.append(el("p", { class: "count" }, inboxCount(data, rows)));
+    renderNotes(data);
     if (data.url) {
       const p = el("p", { class: "sub" });
       p.append(link(data.url, "Open on LinkedIn"));
@@ -367,58 +376,34 @@
       root.append(el("p", { class: "empty" }, "No conversations."));
       return;
     }
-    const people = Array.isArray(data.people) ? data.people.filter((p) => p && typeof p === "object") : [];
-    const shared = people.filter((p) => Array.isArray(p.sources) && p.sources.length > 1);
-    const both = new Set(shared.filter((p) => p.memberId != null).map((p) => String(p.memberId)));
     const list = el("div", { class: "inbox" });
+    const ul = el("ul", { class: "convs" });
+    ul.append(...rows.map(renderConversation));
+    list.append(ul);
     root.append(list);
+  }
 
-    function flat() {
-      const ul = el("ul", { class: "convs" });
-      ul.append(...rows.map((row) => renderConversation(row, both)));
-      list.replaceChildren(ul);
+  function renderChat(data, chat) {
+    root.append(el("h1", {}, typeof chat.name === "string" && chat.name ? chat.name : "Conversation"));
+    const messages = chat.messages.filter((m) => m && typeof m === "object");
+    root.append(el("p", { class: "count" }, messages.length + (messages.length === 1 ? " message" : " messages")));
+    renderNotes(data);
+    if (!messages.length) root.append(el("p", { class: "empty" }, "No messages."));
+    const ol = el("ol", { class: "chat" });
+    for (const m of messages) {
+      const li = el("li", { class: m.fromViewer === true ? "msg mine" : "msg" });
+      const head = el("div", { class: "msg-head" });
+      head.append(el("span", {}, m.fromViewer === true ? "You" : (m.senderName || "?")));
+      if (SOURCES[m.source]) head.append(el("span", { class: "badge source" }, SOURCES[m.source]));
+      if (m.inmail) head.append(el("span", { class: "badge inmail" }, "InMail"));
+      const shown = when(m.sentAt);
+      if (shown) head.append(el("span", { title: String(m.sentAt) }, shown));
+      li.append(head);
+      if (typeof m.subject === "string" && m.subject) li.append(el("div", { class: "subject" }, m.subject));
+      li.append(el("div", { class: "bubble" }, typeof m.body === "string" && m.body ? m.body : "(no text)"));
+      ol.append(li);
     }
-
-    function grouped() {
-      const index = new Map(rows.map((row, i) => [row.source + "\u0000" + row.id, i]));
-      const placed = new Set();
-      // A person's place is their newest conversation: rows arrive newest first.
-      const groups = people.map((person) => {
-        const at = (Array.isArray(person.conversations) ? person.conversations : [])
-          .map((c) => c && index.get(c.source + "\u0000" + c.id))
-          .filter((i) => i != null)
-          .sort((a, b) => a - b);
-        at.forEach((i) => placed.add(i));
-        return { person, at };
-      }).filter((g) => g.at.length).sort((a, b) => a.at[0] - b.at[0]);
-      const nodes = [];
-      for (const { person, at } of groups) {
-        const head = el("div", { class: "group" });
-        head.append(el("span", {}, typeof person.name === "string" && person.name ? person.name : "?"));
-        if (Array.isArray(person.sources) && person.sources.length > 1) {
-          head.append(el("span", { class: "badge both", title: "This person is in both inboxes" }, "both inboxes"));
-        }
-        const ul = el("ul", { class: "convs" });
-        ul.append(...at.map((i) => renderConversation(rows[i], both)));
-        nodes.push(head, ul);
-      }
-      const rest = rows.filter((_, i) => !placed.has(i));
-      if (rest.length) {
-        const ul = el("ul", { class: "convs" });
-        ul.append(...rest.map((row) => renderConversation(row, both)));
-        nodes.push(el("div", { class: "group" }, "Other conversations"), ul);
-      }
-      list.replaceChildren(...nodes);
-    }
-
-    if (shared.length) {
-      const label = el("label", { class: "toggle" });
-      const box = el("input", { type: "checkbox" });
-      box.addEventListener("change", () => { (box.checked ? grouped : flat)(); reportSize(); });
-      label.append(box, document.createTextNode("Group by person"));
-      list.before(label);
-    }
-    flat();
+    root.append(ol);
   }
 
   function renderProfile(profile, url) {
@@ -468,18 +453,21 @@
     }
     const sections = data.sections && typeof data.sections === "object" ? data.sections : {};
     const names = Object.keys(sections);
-    // get_unified_inbox carries `people` too, which is not a people table.
     const inbox = Array.isArray(data.conversations)
       ? data.conversations.filter((r) => r && typeof r === "object") : null;
-    const spec = inbox ? null : TABLES.find((t) => Array.isArray(data[t.key]));
+    const chat = data.conversation && typeof data.conversation === "object"
+      && Array.isArray(data.conversation.messages) ? data.conversation : null;
+    const spec = inbox || chat ? null : TABLES.find((t) => Array.isArray(data[t.key]));
     const rows = spec ? data[spec.key].filter((r) => r && typeof r === "object") : [];
     const profile = data.profile && typeof data.profile === "object" ? data.profile : null;
     // With a table, a conversation list or a profile header the structured
     // fields carry the result; the raw sections stay, folded.
-    const main = inbox || rows.length || profile ? null : names.includes("main_profile") ? "main_profile" : names[0];
+    const main = inbox || chat || rows.length || profile ? null : names.includes("main_profile") ? "main_profile" : names[0];
     if (profile) renderProfile(profile, data.url);
     if (inbox) {
       renderInbox(data, inbox);
+    } else if (chat) {
+      renderChat(data, chat);
     } else if (spec && profile) {
       if (rows.length) root.append(renderTable(spec, rows));
     } else if (spec) {
@@ -522,7 +510,7 @@
     }
     if (!names.length && data.text) root.append(el("pre", {}, String(data.text)));
     const errors = data.section_errors && typeof data.section_errors === "object" ? Object.keys(data.section_errors) : [];
-    if (errors.length && !inbox) root.append(el("p", { class: "warn" }, "Not read: " + errors.join(", ").replace(/_/g, " ")));
+    if (errors.length && !inbox && !chat) root.append(el("p", { class: "warn" }, "Not read: " + errors.join(", ").replace(/_/g, " ")));
     reportSize();
   }
 

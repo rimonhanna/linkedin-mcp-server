@@ -27,56 +27,32 @@ UNIFIED = {
     "sections": {"inbox": "linkedin | Ann Fake | unread | hello\nmore"},
     "conversations": [
         {
-            "source": "linkedin",
-            "id": "t-ann-li",
-            "participants": [
-                {"name": "Ann Fake", "memberId": 11, "profileId": "ACoAAA"}
+            "sources": ["linkedin", "sales_navigator"],
+            "threads": [
+                {"source": "linkedin", "id": "t-ann-li"},
+                {"source": "sales_navigator", "id": "t-ann-sn"},
             ],
+            "participants": [{"name": "Ann Fake", "memberId": 11}],
             "lastActivityAt": "2026-12-19T10:00:00Z",
             "unread": True,
             "preview": "Hello from LinkedIn",
         },
         {
-            "source": "sales_navigator",
-            "id": "t-bob-sn",
-            "participants": [{"name": "Bob Fake", "memberId": 22, "leadId": "ACwB"}],
+            "sources": ["sales_navigator"],
+            "threads": [{"source": "sales_navigator", "id": "t-bob-sn"}],
+            "participants": [{"name": "Bob Fake", "memberId": 22}],
             "lastActivityAt": "2026-12-18T10:00:00Z",
             "unread": False,
             "preview": "Bob's note",
         },
         {
-            "source": "sales_navigator",
-            "id": "t-ann-sn",
-            "participants": [{"name": "Ann Fake", "memberId": 11, "leadId": "ACwA"}],
-            "lastActivityAt": "2026-12-17T10:00:00Z",
-            "unread": False,
-            "preview": "Ann on Sales Navigator",
-        },
-        {
-            "source": "linkedin",
-            "id": "t-nobody",
+            "sources": ["linkedin"],
+            "threads": [{"source": "linkedin", "id": "t-nobody"}],
             "participants": [],
             "lastActivityAt": None,
             "unread": False,
             "preview": None,
             "participantsUnconfirmed": True,
-        },
-    ],
-    "people": [
-        {
-            "memberId": 22,
-            "name": "Bob Fake",
-            "sources": ["sales_navigator"],
-            "conversations": [{"source": "sales_navigator", "id": "t-bob-sn"}],
-        },
-        {
-            "memberId": 11,
-            "name": "Ann Fake",
-            "sources": ["linkedin", "sales_navigator"],
-            "conversations": [
-                {"source": "linkedin", "id": "t-ann-li"},
-                {"source": "sales_navigator", "id": "t-ann-sn"},
-            ],
         },
     ],
     "section_errors": {
@@ -126,25 +102,20 @@ async def _rows(page: Any) -> list[str]:
     return await page.locator(".conv .who").all_inner_texts()
 
 
-async def test_unified_rows_keep_their_order_and_markers(card_page):
+async def test_a_person_in_both_inboxes_is_one_row_with_both_badges(card_page):
     await _render(card_page, UNIFIED)
 
     assert await card_page.inner_text("h1") == "Inbox"
-    assert await card_page.inner_text("p.count") == "4 conversations"
-    assert await _rows(card_page) == ["Ann Fake", "Bob Fake", "Ann Fake", "?"]
+    assert await card_page.inner_text("p.count") == "3 conversations"
+    assert await _rows(card_page) == ["Ann Fake", "Bob Fake", "?"]
     convs = card_page.locator(".conv")
     assert await convs.evaluate_all(
         "nodes => nodes.map(n => n.querySelector('.dot') !== null)"
-    ) == [True, False, False, False]
+    ) == [True, False, False]
     assert await convs.evaluate_all(
-        "nodes => nodes.map(n => n.querySelector('.badge.both') !== null)"
-    ) == [True, False, True, False]
-    assert await card_page.locator(".conv .badge.source").all_inner_texts() == [
-        "LinkedIn",
-        "Sales Navigator",
-        "Sales Navigator",
-        "LinkedIn",
-    ]
+        """nodes => nodes.map(n =>
+            [...n.querySelectorAll('.badge.source')].map(b => b.textContent))"""
+    ) == [["LinkedIn", "Sales Navigator"], ["Sales Navigator"], ["LinkedIn"]]
     assert await card_page.locator(".conv .unconfirmed").count() == 1
     assert await card_page.get_attribute(".conv .when", "title") == (
         "2026-12-19T10:00:00Z"
@@ -157,21 +128,53 @@ async def test_unified_rows_keep_their_order_and_markers(card_page):
     ) == [False]
 
 
-async def test_group_by_person_orders_people_by_newest_conversation(card_page):
-    await _render(card_page, UNIFIED)
+async def test_a_merged_chat_shows_each_message_with_its_side_and_source(card_page):
+    markup = '<img src=x onerror="window.__hit=1">'
+    await _render(
+        card_page,
+        {
+            "url": "https://www.linkedin.com/messaging/",
+            "sections": {"conversation": "raw"},
+            "conversation": {
+                "memberId": 11,
+                "name": "Ann Fake",
+                "threads": [],
+                "messages": [
+                    {
+                        "source": "linkedin",
+                        "sentAt": "2026-12-01T08:00:00Z",
+                        "fromViewer": False,
+                        "senderName": "Ann Fake",
+                        "body": markup,
+                    },
+                    {
+                        "source": "sales_navigator",
+                        "sentAt": "2026-12-02T08:00:00Z",
+                        "fromViewer": True,
+                        "senderName": "Me Fake",
+                        "body": "reply",
+                        "inmail": True,
+                        "subject": "A subject",
+                    },
+                ],
+            },
+            "section_errors": {"linkedin.t-2": {"error_type": "RateLimitError"}},
+        },
+    )
 
-    await card_page.get_by_label("Group by person").check()
-
-    # Ann's newest row comes first although `people` lists Bob first.
-    assert await card_page.locator(".group").evaluate_all(
-        "nodes => nodes.map(n => n.firstChild.textContent)"
-    ) == ["Ann Fake", "Bob Fake", "Other conversations"]
-    assert await card_page.locator(".group .badge.both").count() == 1
-    assert await _rows(card_page) == ["Ann Fake", "Ann Fake", "Bob Fake", "?"]
-
-    await card_page.get_by_label("Group by person").uncheck()
-    assert await card_page.locator(".group").count() == 0
-    assert await _rows(card_page) == ["Ann Fake", "Bob Fake", "Ann Fake", "?"]
+    assert await card_page.inner_text("h1") == "Ann Fake"
+    assert await card_page.inner_text("p.count") == "2 messages"
+    assert await card_page.locator(".msg .bubble").all_inner_texts() == [
+        markup,
+        "reply",
+    ]
+    assert await card_page.locator(".msg img").count() == 0
+    assert await card_page.locator(".msg").evaluate_all(
+        "nodes => nodes.map(n => [n.classList.contains('mine'),"
+        " n.querySelector('.msg-head').firstChild.textContent,"
+        " n.querySelector('.badge.source').textContent])"
+    ) == [[False, "Ann Fake", "LinkedIn"], [True, "You", "Sales Navigator"]]
+    assert await card_page.locator("p.note").count() == 1
 
 
 async def test_single_inbox_rows_read_their_own_fields(card_page):
@@ -219,8 +222,6 @@ async def test_single_inbox_rows_read_their_own_fields(card_page):
         "LinkedIn row",
         "SN preview",
     ]
-    assert await card_page.locator(".conv .badge.both").count() == 0
-    assert await card_page.get_by_label("Group by person").count() == 0
 
 
 async def test_an_empty_inbox_says_so(card_page):
@@ -230,7 +231,6 @@ async def test_an_empty_inbox_says_so(card_page):
             "url": "https://www.linkedin.com/messaging/",
             "sections": {},
             "conversations": [],
-            "people": [],
         },
     )
 

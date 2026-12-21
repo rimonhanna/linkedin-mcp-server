@@ -24,7 +24,7 @@
   <a href="#contributing">Contributing</a>
 </p>
 
-**62 LinkedIn tools for any MCP client (profiles, jobs, messaging, Sales Navigator, Campaign Manager and paced bulk enrichment), driven through your own logged-in browser, with no API keys.**
+**63 LinkedIn tools for any MCP client (profiles, jobs, messaging, Sales Navigator, Campaign Manager and paced bulk enrichment), driven through your own logged-in browser, with no API keys.**
 
 > **Are you an AI agent?** Read the [Tools](#tools) table for what each tool does and [AGENTS.md](AGENTS.md) for the repository's working rules. Tools that write as the user (messages, invitations, ad-account and list changes) mostly take a required `confirm_send` with no default: call with it false to preview, show the user the planned change, and confirm only what they approved. `withdraw_invitations` uses `dry_run` (default true) instead, and `connect_with_person` has no preview at all: it sends on call, so get the user's approval before calling it. If a tool reports a rate limit or cooldown, stop and tell the user rather than retrying.
 
@@ -117,7 +117,7 @@ Then change `"command"` in each MCP client config to `linkedin-mcp-server-suite`
 
 ## Tools
 
-All 62 tools. Read tools only read; write tools are marked **write** and most need `confirm_send` (see [Write safety](#write-safety) for the exceptions). Tools marked **SN** need a Sales Navigator seat. Scraping tools return `{url, sections: {name: raw_text}}`, with optional `references`, `section_errors` and tool-specific keys.
+All 63 tools. Read tools only read; write tools are marked **write** and most need `confirm_send` (see [Write safety](#write-safety) for the exceptions). Tools marked **SN** need a Sales Navigator seat. Scraping tools return `{url, sections: {name: raw_text}}`, with optional `references`, `section_errors` and tool-specific keys.
 
 ### Profiles and companies
 
@@ -172,7 +172,8 @@ All 62 tools. Read tools only read; write tools are marked **write** and most ne
 | Tool | Description |
 |------|-------------|
 | `get_inbox` | Recent conversations, without changing read state; adds structured `conversations` rows with participant ids (left out when the page did not say by id which participant is you) |
-| `get_unified_inbox` | LinkedIn and Sales Navigator conversations (up to 100 from each) in one list, newest first; a person's threads are grouped only when the member id matches, never by name. A missing SN seat is reported and the LinkedIn rows still returned; a rate limit, restriction or account cooldown stops the second read |
+| `get_unified_inbox` | LinkedIn and Sales Navigator conversations (up to 100 from each), one row per person, newest first; a person's threads are joined only when the member id matches, never by name. A missing SN seat is reported and the LinkedIn rows still returned; a rate limit, restriction or account cooldown stops the second read |
+| `get_unified_conversation` | One person's LinkedIn and Sales Navigator threads as one chat in time order, from a `get_unified_inbox` row; unread stays unread |
 | `get_conversation` | One conversation by username or thread id, without marking it read; adds a structured `conversation` object |
 | `search_conversations` | Search messages by keyword, without changing read state |
 | `send_message` | **write** New message to a member (may open a separate DM; use `reply_to_conversation` for an existing thread) |
@@ -209,7 +210,8 @@ Unresolved counts include unsupported records and name-only participants.
 This describes the captured participant records; `partial`/`unavailable` cannot
 establish a two-person conversation. Attachment
 links and conversation titles do not establish membership. Only the provider's
-message body becomes `body`; fallback event text remains in the rendered section.
+message body becomes `body`; a message without one carries LinkedIn's own display
+text as `fallbackText`, and `subject` is included when present.
 
 `sentAt` represents LinkedIn's `deliveredAt` Unix milliseconds, converted to UTC
 with millisecond precision. It does not infer the sender's local timezone or a
@@ -1350,7 +1352,7 @@ Built with [FastMCP](https://gofastmcp.com/) and [Patchright](https://github.com
 
 This project began as a fork of [stickerdaniel/linkedin-mcp-server](https://github.com/stickerdaniel/linkedin-mcp-server) by Daniel Sticker, whose work laid the foundation: the browser-session approach, the profile, company, job and messaging scrapers, and the packaging. Thank you, Daniel.
 
-It has since diverged substantially, with well over a hundred commits on top of the original and 42 of its 62 tools new: Sales Navigator search, lists, saved searches and inbox; Campaign Manager reads and guarded writes; company-page follow invites; resumable enrichment jobs and the company cache; the shared-browser daemon; rate-limit, hourly-cap and account-cooldown pacing; page-scoped write guards with read-back; and browser-identity and profile-safety work. The original copyright and attribution are kept in [NOTICE](NOTICE), as Apache-2.0 requires.
+It has since diverged substantially, with well over a hundred commits on top of the original and 43 of its 63 tools new: Sales Navigator search, lists, saved searches and inbox; Campaign Manager reads and guarded writes; company-page follow invites; resumable enrichment jobs and the company cache; the shared-browser daemon; rate-limit, hourly-cap and account-cooldown pacing; page-scoped write guards with read-back; and browser-identity and profile-safety work. The original copyright and attribution are kept in [NOTICE](NOTICE), as Apache-2.0 requires.
 
 ## License
 

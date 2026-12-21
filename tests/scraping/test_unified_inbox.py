@@ -10,7 +10,9 @@ import base64
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 from fastmcp.tools import FunctionTool
 
 from datetime import UTC, datetime, timedelta
@@ -30,8 +32,9 @@ from linkedin_mcp_server.scraping.sales_navigator_inbox_payload import (
     build_participants,
 )
 from linkedin_mcp_server.scraping.unified_inbox import (
+    build_unified_conversation,
     build_unified_inbox,
-    group_people,
+    join_people,
     merge_rows,
 )
 from linkedin_mcp_server.tools.unified_inbox import register_unified_inbox_tools
@@ -224,41 +227,180 @@ class TestMerge:
         ]
 
 
-class TestGrouping:
-    def test_equal_member_ids_group_across_sources(self):
-        rows = [
-            _li("li-1", None, ("Alice Example", 101)),
-            _sn("sn-1", None, ("A. Example", 101)),
-        ]
-        assert group_people(cast(Any, rows)) == [
+def _threads(rows: list[Any]) -> list[list[str]]:
+    return [[t["id"] for t in row["threads"]] for row in join_people(cast(Any, rows))]
+
+
+class TestOneRowPerPerson:
+    def test_threads_with_one_member_id_become_one_row(self):
+        first = _li("li-1", "2026-03-01T10:00:00Z", ("Alice Example", 101))
+        second = _sn("sn-1", "2026-02-01T10:00:00Z", ("A. Example", 101))
+        second["unread"] = True
+        (row,) = join_people(cast(Any, [first, second]))
+        assert row["sources"] == ["linkedin", "sales_navigator"]
+        assert [t["id"] for t in row["threads"]] == ["li-1", "sn-1"]
+        assert row["participants"] == [
             {
-                "memberId": 101,
                 "name": "Alice Example",
-                "sources": ["linkedin", "sales_navigator"],
-                "conversations": [
-                    {"source": "linkedin", "id": "li-1"},
-                    {"source": "sales_navigator", "id": "sn-1"},
-                ],
+                "memberId": 101,
+                "profileId": None,
+                "leadId": "lead",
             }
         ]
+        assert row["lastActivityAt"] == "2026-03-01T10:00:00Z"
+        assert row["unread"] is True
 
-    def test_two_people_with_one_name_and_different_ids_stay_apart(self):
-        rows = [
-            _li("li-1", None, ("Sam Same", 101)),
-            _sn("sn-1", None, ("Sam Same", 102)),
-        ]
-        people = group_people(cast(Any, rows))
-        assert [(p["memberId"], p["conversations"]) for p in people] == [
-            (101, [{"source": "linkedin", "id": "li-1"}]),
-            (102, [{"source": "sales_navigator", "id": "sn-1"}]),
-        ]
+    def test_two_threads_in_one_inbox_join_too(self):
+        rows = [_li("li-1", None, ("A", 101)), _li("li-2", None, ("A", 101))]
+        assert _threads(rows) == [["li-1", "li-2"]]
 
-    def test_a_participant_without_a_member_id_joins_nothing(self):
+    def test_one_name_with_different_ids_stays_apart(self):
+        rows = [_li("li-1", None, ("Sam", 101)), _sn("sn-1", None, ("Sam", 102))]
+        assert _threads(rows) == [["li-1"], ["sn-1"]]
+
+    def test_people_without_a_member_id_stay_apart(self):
+        rows = [_li("li-1", None, ("Sam", None)), _sn("sn-1", None, ("Sam", None))]
+        assert _threads(rows) == [["li-1"], ["sn-1"]]
+
+    def test_a_group_chat_stays_apart_from_its_members_own_chat(self):
         rows = [
-            _li("li-1", None, ("Sam Same", None)),
-            _sn("sn-1", None, ("Sam Same", None)),
+            _li("li-group", None, ("Alice", 101), ("Bob", 102)),
+            _sn("sn-1", None, ("Alice", 101)),
         ]
-        assert group_people(cast(Any, rows)) == []
+        assert _threads(rows) == [["li-group"], ["sn-1"]]
+
+    def test_an_unconfirmed_row_joins_nothing(self):
+        unconfirmed = _li("li-1", None, ("Alice", 101))
+        unconfirmed["participantsUnconfirmed"] = True
+        rows = [unconfirmed, _sn("sn-1", None, ("Alice", 101))]
+        assert _threads(rows) == [["li-1"], ["sn-1"]]
+
+
+def _li_person(name: str, profile_id: str) -> dict[str, Any]:
+    return {
+        "name": name,
+        "providerIdentity": (
+            f"urn:li:msg_messagingParticipant:urn:li:fsd_profile:{profile_id}"
+        ),
+    }
+
+
+def _li_chat(*messages: tuple[str, str, str], people=(ALICE, VIEWER)):
+    return {
+        "conversation": {
+            "participants": [_li_person(f"P {i}", i) for i in people],
+            "messages": [
+                {"id": at, "sentAt": at, "body": body, "sender": _li_person("P", who)}
+                for at, body, who in messages
+            ],
+            "history": {"stopReason": "short_batch"},
+        }
+    }
+
+
+def _sn_chat(*messages: tuple[str, str, bool], member: int = 101):
+    return {
+        "conversation": {
+            "participants": [{"leadId": "x", "memberId": member, "name": "Alice"}],
+            "messages": [
+                {"id": at, "sentAt": at, "body": body, "fromViewer": mine}
+                | ({} if mine else {"senderLeadId": "x"})
+                for at, body, mine in messages
+            ],
+            "history": {"batches": 1, "complete": True},
+        }
+    }
+
+
+LI_REF: Any = {"source": "linkedin", "id": "2-li"}
+SN_REF: Any = {"source": "sales_navigator", "id": "2-sn"}
+
+
+def _chat(*reads: Any) -> dict[str, Any]:
+    return build_unified_conversation(101, list(reads))
+
+
+class TestOneChat:
+    def test_messages_of_both_threads_interleave_by_time(self):
+        result = _chat(
+            (
+                LI_REF,
+                _li_chat(
+                    ("2026-01-01T10:00:00.500+00:00", "one", ALICE),
+                    ("2026-01-03T10:00:00.000+00:00", "three", VIEWER),
+                ),
+            ),
+            (SN_REF, _sn_chat(("2026-01-02T10:00:00Z", "two", True))),
+        )
+        messages = result["conversation"]["messages"]
+        assert [(m["body"], m["source"], m["fromViewer"]) for m in messages] == [
+            ("one", "linkedin", False),
+            ("two", "sales_navigator", True),
+            ("three", "linkedin", True),
+        ]
+        assert "section_errors" not in result
+
+    def test_a_message_in_both_inboxes_is_kept_once(self):
+        result = _chat(
+            (LI_REF, _li_chat(("2026-01-01T10:00:00.500+00:00", "hi", ALICE))),
+            (SN_REF, _sn_chat(("2026-01-01T10:00:00Z", "hi", False))),
+        )
+        assert len(result["conversation"]["messages"]) == 1
+
+    def test_a_text_repeated_in_one_inbox_is_two_messages(self):
+        result = _chat(
+            (
+                LI_REF,
+                _li_chat(
+                    ("2026-01-01T10:00:00.100+00:00", "hi", ALICE),
+                    ("2026-01-01T10:00:00.900+00:00", "hi", ALICE),
+                ),
+            )
+        )
+        assert len(result["conversation"]["messages"]) == 2
+
+    def test_a_message_without_a_body_shows_linkedins_own_text(self):
+        chat = _li_chat(("2026-01-01T10:00:00Z", "", ALICE))
+        del chat["conversation"]["messages"][0]["body"]
+        chat["conversation"]["messages"][0]["fallbackText"] = "Alice shared a post"
+        (message,) = _chat((LI_REF, chat))["conversation"]["messages"]
+        assert message["body"] == "Alice shared a post"
+
+    def test_a_sales_navigator_message_without_an_author_is_nobodys(self):
+        chat = _sn_chat(("2026-01-01T10:00:00Z", "You accepted", False))
+        del chat["conversation"]["messages"][0]["senderLeadId"]
+        result = _chat((SN_REF, chat))
+        assert result["conversation"]["messages"][0]["fromViewer"] is None
+        assert "Alice" not in result["sections"]["conversation"]
+
+    def test_a_confirmed_mark_read_is_reported(self):
+        chat = _sn_chat(("2026-01-01T10:00:00Z", "hi", True)) | {"marked_read": True}
+        (thread,) = _chat((SN_REF, chat))["conversation"]["threads"]
+        assert thread["markedRead"] is True
+        inbox = build_unified_inbox(
+            {
+                "linkedin": LI_RESULT,
+                "sales_navigator": SN_RESULT | {"marked_read": True},
+            }
+        )
+        assert inbox["marked_read"] is True
+
+    def test_another_persons_thread_is_left_out(self):
+        result = _chat(
+            (LI_REF, _li_chat(("2026-01-01T10:00:00Z", "mine", ALICE))),
+            (SN_REF, _sn_chat(("2026-01-02T10:00:00Z", "theirs", False), member=102)),
+        )
+        assert [m["body"] for m in result["conversation"]["messages"]] == ["mine"]
+        error = result["section_errors"]["sales_navigator.2-sn"]
+        assert error["error_type"] == "participant_unconfirmed"
+
+    def test_a_linkedin_group_is_left_out(self):
+        chat = _li_chat(
+            ("2026-01-01T10:00:00Z", "group", BOB), people=(ALICE, BOB, VIEWER)
+        )
+        result = _chat((LI_REF, chat))
+        assert result["conversation"]["messages"] == []
+        assert "linkedin.2-li" in result["section_errors"]
 
 
 LI_RESULT = {
@@ -287,6 +429,10 @@ SN_RESULT = {
 }
 
 
+def _ids(result: dict[str, Any]) -> list[str]:
+    return [t["id"] for row in result["conversations"] for t in row["threads"]]
+
+
 class TestBuild:
     def test_a_failed_source_is_reported_and_the_other_returned(self):
         result = build_unified_inbox(
@@ -295,7 +441,7 @@ class TestBuild:
                 "sales_navigator": LinkedInScraperException("no seat"),
             }
         )
-        assert [row["id"] for row in result["conversations"]] == ["2-li"]
+        assert _ids(result) == ["2-li"]
         assert result["section_errors"] == {
             "sales_navigator": {
                 "error_type": "LinkedInScraperException",
@@ -303,24 +449,23 @@ class TestBuild:
             }
         }
 
-    def test_rows_are_tagged_by_source_and_unread_is_normalised(self):
+    def test_one_person_in_both_inboxes_is_one_row(self):
         result = build_unified_inbox(
             {"linkedin": LI_RESULT, "sales_navigator": SN_RESULT}
         )
-        assert [
-            (r["source"], r["id"], r["unread"]) for r in result["conversations"]
-        ] == [
+        (row,) = result["conversations"]
+        assert [(t["source"], t["id"], t["unread"]) for t in row["threads"]] == [
             ("sales_navigator", "2-sn", True),
             ("linkedin", "2-li", False),
         ]
-        assert result["people"][0]["sources"] == ["sales_navigator", "linkedin"]
+        assert row["preview"] == "hello"
         assert "section_errors" not in result
 
 
-async def _tool_fn():
+async def _tool_fn(name: str = "get_unified_inbox"):
     mcp = FastMCP("test")
     register_unified_inbox_tools(mcp)
-    tool = await mcp.get_tool("get_unified_inbox")
+    tool = await mcp.get_tool(name)
     assert tool is not None
     assert tool.annotations is not None and tool.annotations.readOnlyHint is True
     return cast(FunctionTool, tool).fn
@@ -332,7 +477,7 @@ class TestTool:
         extractor.get_inbox = AsyncMock(side_effect=LinkedInScraperException("broken"))
         extractor.get_sales_navigator_inbox = AsyncMock(return_value=SN_RESULT)
         result = await (await _tool_fn())(mock_context, limit=5, extractor=extractor)
-        assert [row["id"] for row in result["conversations"]] == ["2-sn"]
+        assert _ids(result) == ["2-sn"]
         assert result["section_errors"]["linkedin"]["error_message"] == "broken"
         extractor.get_inbox.assert_awaited_once_with(limit=5)
         call = extractor.get_sales_navigator_inbox.await_args
@@ -345,7 +490,7 @@ class TestTool:
             side_effect=LinkedInScraperException("no seat")
         )
         result = await (await _tool_fn())(mock_context, extractor=extractor)
-        assert [row["id"] for row in result["conversations"]] == ["2-li"]
+        assert _ids(result) == ["2-li"]
         assert result["section_errors"]["sales_navigator"]["error_message"] == (
             "no seat"
         )
@@ -392,7 +537,7 @@ class TestTool:
         extractor.get_sales_navigator_inbox = AsyncMock(return_value=SN_RESULT)
         result = await (await _tool_fn())(mock_context, extractor=extractor)
         extractor.get_sales_navigator_inbox.assert_not_awaited()
-        assert [row["id"] for row in result["conversations"]] == ["2-li"]
+        assert _ids(result) == ["2-li"]
         error = result["section_errors"]["sales_navigator"]
         assert error["error_type"] == "account_cooldown"
         assert error["resume_at"] == resume.isoformat(timespec="seconds")
@@ -402,11 +547,74 @@ class TestTool:
         extractor.get_inbox = AsyncMock(return_value=LI_RESULT)
         extractor.get_sales_navigator_inbox = AsyncMock(side_effect=_cooldown())
         result = await (await _tool_fn())(mock_context, extractor=extractor)
-        assert [row["id"] for row in result["conversations"]] == ["2-li"]
+        assert _ids(result) == ["2-li"]
         assert result["section_errors"]["sales_navigator"]["error_type"] == (
             "account_cooldown"
         )
         extractor.get_sales_navigator_inbox.assert_awaited_once()
+
+
+class TestConversationTool:
+    async def test_reads_each_thread_and_returns_one_chat(self, mock_context):
+        extractor = MagicMock()
+        extractor.get_conversation = AsyncMock(
+            return_value=_li_chat(("2026-01-01T10:00:00Z", "one", ALICE))
+        )
+        extractor.get_sales_navigator_conversation = AsyncMock(
+            return_value=_sn_chat(("2026-01-02T10:00:00Z", "two", True))
+        )
+        fn = await _tool_fn("get_unified_conversation")
+        result = await fn(mock_context, 101, ["2-li"], ["2-sn"], extractor=extractor)
+        assert [m["body"] for m in result["conversation"]["messages"]] == ["one", "two"]
+        call = extractor.get_sales_navigator_conversation.await_args
+        assert call is not None and call.args == ("2-sn", None, 0)
+
+    async def test_a_rate_limit_stops_the_remaining_reads(self, mock_context):
+        extractor = MagicMock()
+        extractor.get_conversation = AsyncMock(side_effect=RateLimitError("slow"))
+        extractor.get_sales_navigator_conversation = AsyncMock()
+        fn = await _tool_fn("get_unified_conversation")
+        result = await fn(
+            mock_context, 101, ["2-a", "2-b"], ["2-sn"], extractor=extractor
+        )
+        extractor.get_conversation.assert_awaited_once()
+        extractor.get_sales_navigator_conversation.assert_not_awaited()
+        assert set(result["section_errors"]) == {
+            "linkedin.2-a",
+            "linkedin.2-b",
+            "sales_navigator.2-sn",
+        }
+
+    async def test_a_thread_named_twice_is_read_once(self, mock_context):
+        extractor = MagicMock()
+        extractor.get_conversation = AsyncMock(return_value=_li_chat())
+        fn = await _tool_fn("get_unified_conversation")
+        url = "https://www.linkedin.com/messaging/thread/2-li/"
+        await fn(mock_context, 101, ["2-li", url], extractor=extractor)
+        extractor.get_conversation.assert_awaited_once()
+
+    async def test_the_time_limit_keeps_the_threads_already_read(
+        self, mock_context, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "linkedin_mcp_server.tools.unified_inbox._deadline", lambda timeout: 0.0
+        )
+        extractor = MagicMock()
+        extractor.get_conversation = AsyncMock(
+            return_value=_li_chat(("2026-01-01T10:00:00Z", "one", ALICE))
+        )
+        fn = await _tool_fn("get_unified_conversation")
+        result = await fn(mock_context, 101, ["2-a", "2-b"], extractor=extractor)
+        extractor.get_conversation.assert_awaited_once()
+        assert len(result["conversation"]["messages"]) == 1
+        assert "time limit" in result["section_errors"]["linkedin.2-b"]["error_message"]
+
+    async def test_no_thread_ids_is_refused_before_the_browser(self, mock_context):
+        fn = await _tool_fn("get_unified_conversation")
+        extractor = MagicMock()
+        with pytest.raises(ToolError, match="at least one"):
+            await fn(mock_context, 101, extractor=extractor)
+        assert extractor.mock_calls == []
 
 
 def _cooldown() -> AccountCooldownError:

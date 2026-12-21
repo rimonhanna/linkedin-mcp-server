@@ -10,7 +10,7 @@ import asyncio
 
 import pytest
 
-from linkedin_mcp_server.core.exceptions import LinkedInScraperException
+from linkedin_mcp_server.core.exceptions import LinkedInScraperException, RateLimitError
 from linkedin_mcp_server.pacing import JobStore, read_account_cooldown
 from linkedin_mcp_server.scraping.messaging_api import (
     MessagingApiCapture,
@@ -581,3 +581,32 @@ async def test_the_mailbox_of_an_accepted_response_is_recorded(mock_page):
         await capture.settle()
 
     assert capture.mailbox_urns == {"urn:li:fsd_profile:ACoAAB"}
+
+
+@pytest.mark.parametrize("refused_read", [1, 2])
+async def test_a_429_on_a_message_read_is_a_rate_limit_and_starts_the_cooldown(
+    mock_page, tmp_path, refused_read
+):
+    store = JobStore(tmp_path / "jobs")
+    target = _conversation("2-target")
+    elements = [
+        {"backendConversationUrn": target["entityUrn"], "deliveredAt": n}
+        for n in range(100, 120)
+    ]
+    first_page = {
+        "status": 200,
+        "payload": {"data": {"messengerMessagesBySyncToken": {"elements": elements}}},
+    }
+    mock_page.evaluate = AsyncMock(
+        side_effect=[first_page] * (refused_read - 1) + [{"status": 429}]
+    )
+
+    async with MessagingApiCapture(mock_page) as capture:
+        capture._on_request(_request(target))
+        capture._on_request(_history_request(target))
+        await capture.settle()
+        with pytest.raises(RateLimitError, match="HTTP 429"):
+            await capture.fetch_message_history(target, conversations=[target])
+
+    assert mock_page.evaluate.await_count == refused_read
+    assert read_account_cooldown(store).until is not None
