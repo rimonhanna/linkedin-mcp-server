@@ -230,7 +230,6 @@ async def test_a_profile_renders_its_header(card_page):
     )
     assert await card_page.locator(".fact").evaluate_all(_PARTS) == [
         "Company Example Corp",
-        "Education Fake University",
     ]
 
 
@@ -332,7 +331,7 @@ async def test_posts_show_text_shares_and_counts(card_page):
 async def test_the_page_text_is_folded_and_only_about_is_lifted_out(card_page):
     await _render(card_page, RESULT | {"sections": {"main_profile": MAIN}})
 
-    assert await card_page.locator("h2").all_inner_texts() == ["About"]
+    assert await card_page.locator("h2").all_inner_texts() == ["About", "Education"]
     assert await card_page.inner_text(".long") == "I lead products and like tests."
     assert await card_page.locator("details").evaluate_all(
         "nodes => nodes.map(n => n.open)"
@@ -360,3 +359,32 @@ async def test_a_table_leaves_out_columns_nobody_fills(card_page):
     )
 
     assert await card_page.locator("th").all_inner_texts() == ["Name", "Location"]
+
+
+async def test_sections_go_about_experience_education_then_the_rest(card_page):
+    arrived = {
+        "posts": POSTS,
+        "education": "Education\n\nFake University\n\nMSc, Testing",
+        "experience": EXPERIENCE,
+        "main_profile": MAIN,
+    }
+    await _render(card_page, RESULT | {"sections": arrived})
+
+    assert await card_page.locator("h2").all_inner_texts() == [
+        "About",
+        "Experience",
+        "Education",
+        "Posts",
+    ]
+
+
+async def test_the_school_follows_experience_when_only_the_header_names_it(card_page):
+    await _render(card_page, RESULT | {"sections": {"experience": EXPERIENCE}})
+
+    assert await card_page.locator("h2").all_inner_texts() == [
+        "Experience",
+        "Education",
+    ]
+    assert await card_page.locator(".section").last.locator("p").inner_text() == (
+        "Fake University"
+    )
