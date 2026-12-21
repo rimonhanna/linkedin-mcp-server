@@ -210,7 +210,8 @@ Unresolved counts include unsupported records and name-only participants.
 This describes the captured participant records; `partial`/`unavailable` cannot
 establish a two-person conversation. Attachment
 links and conversation titles do not establish membership. Only the provider's
-message body becomes `body`; fallback event text remains in the rendered section.
+message body becomes `body`; a message without one carries LinkedIn's own display
+text as `fallbackText`, and `subject` is included when present.
 
 `sentAt` represents LinkedIn's `deliveredAt` Unix milliseconds, converted to UTC
 with millisecond precision. It does not infer the sender's local timezone or a
