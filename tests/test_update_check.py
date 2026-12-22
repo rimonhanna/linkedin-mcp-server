@@ -51,19 +51,22 @@ class TestPendingUpdateNotice:
         assert "Docker" in notice
         assert "uvx" not in notice
 
-    def test_notice_for_mcpb_links_latest_release(self, monkeypatch):
+    @pytest.mark.parametrize("runtime", ["mcpb", "plugin"])
+    def test_notice_for_a_self_updating_install_asks_for_a_restart(
+        self, monkeypatch, runtime
+    ):
         monkeypatch.setattr(update_check, "__version__", "4.16.1")
         monkeypatch.setattr(update_check, "_latest_known", "4.18.0")
         monkeypatch.setattr(
             bootstrap, "get_runtime_policy", lambda: bootstrap.RuntimePolicy.MANAGED
         )
-        monkeypatch.setenv("LINKEDIN_MCP_RUNTIME", "mcpb")
+        monkeypatch.setenv("LINKEDIN_MCP_RUNTIME", runtime)
 
         notice = pending_update_notice()
 
         assert notice is not None
-        assert "releases/latest" in notice
-        assert ".mcpb" in notice
+        assert "quit and reopened" in notice
+        assert ".mcpb" not in notice
         assert "uvx" not in notice
 
     def test_notice_on_two_patches_behind(self, monkeypatch):

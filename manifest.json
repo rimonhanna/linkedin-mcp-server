@@ -25,18 +25,23 @@
   ],
   "icon": "assets/icons/icon.png",
   "server": {
-    "type": "uv",
-    "entry_point": "linkedin_mcp_server/__main__.py",
+    "type": "binary",
+    "entry_point": "plugins/linkedin-mcp-server/scripts/start.sh",
     "mcp_config": {
-      "command": "uv",
+      "command": "/bin/sh",
       "args": [
-        "run",
-        "--project",
-        "${__dirname}",
-        "-m",
-        "linkedin_mcp_server"
+        "${__dirname}/plugins/linkedin-mcp-server/scripts/start.sh"
       ],
+      "platform_overrides": {
+        "win32": {
+          "command": "uvx",
+          "args": [
+            "linkedin-mcp-server-suite@latest"
+          ]
+        }
+      },
       "env": {
+        "UV_HTTP_TIMEOUT": "300",
         "LINKEDIN_MCP_RUNTIME": "mcpb",
         "CHROME_PATH": "${user_config.chrome_path}",
         "PROXY_SERVER": "${user_config.proxy_server}",

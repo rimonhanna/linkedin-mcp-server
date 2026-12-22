@@ -236,18 +236,13 @@ jobs:
           PY
           echo "✅ Updated Codex plugin to version $VERSION"
 
-      # The Claude plugin names the version twice in one file: its own, which
-      # is what makes installed copies update, and the package it starts.
+      # The package itself is started as @latest (scripts/start.sh); this is what
+      # makes installed copies of the plugin pick up a new script or skill.
       - name: Update Claude plugin version
         run: |
           set -e
           plugin=plugins/linkedin-mcp-server/.claude-plugin/plugin.json
-          jq --arg v "$VERSION" '
-            .version = $v
-            | .mcpServers.linkedin.args |= map(
-                if startswith("linkedin-mcp-server-suite@")
-                then "linkedin-mcp-server-suite@" + $v else . end)
-          ' "$plugin" > plugin.tmp
+          jq --arg v "$VERSION" '.version = $v' "$plugin" > plugin.tmp
           mv plugin.tmp "$plugin"
           echo "✅ Updated Claude plugin to version $VERSION"
 
@@ -341,11 +336,6 @@ jobs:
                   if value.startswith("linkedin-mcp-server-suite@")
               ],
               "Claude plugin": [claude_plugin["version"]],
-              "Claude plugin MCP": [
-                  value.removeprefix("linkedin-mcp-server-suite@")
-                  for value in claude_plugin["mcpServers"]["linkedin"]["args"]
-                  if value.startswith("linkedin-mcp-server-suite@")
-              ],
           }
           for site, values in found.items():
               if not values:
@@ -498,6 +488,8 @@ jobs:
         run: |
           bunx "@anthropic-ai/mcpb@$MCPB_VERSION" validate manifest.json
           bunx "@anthropic-ai/mcpb@$MCPB_VERSION" pack .
+          # An ignore pattern once dropped the script the bundle starts with.
+          unzip -l linkedin-mcp-server.mcpb | grep -F "$(jq -r .server.entry_point manifest.json)"
           mv linkedin-mcp-server.mcpb linkedin-mcp-server-v$VERSION.mcpb
 
       - name: Generate release notes

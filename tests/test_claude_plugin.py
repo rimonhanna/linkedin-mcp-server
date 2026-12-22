@@ -35,17 +35,19 @@ def test_marketplace_resolves_the_plugin() -> None:
     ).read_bytes()
 
 
-def test_plugin_version_and_package_match_the_release() -> None:
+def test_plugin_and_bundle_start_through_the_shared_script() -> None:
     plugin = _load_json(_PLUGIN_ROOT / ".claude-plugin" / "plugin.json")
     codex = _load_json(_PLUGIN_ROOT / ".mcp.json")["mcpServers"]["linkedin"]
-    released = _load_json(_REPO_ROOT / "manifest.json")["version"]
+    bundle = _load_json(_REPO_ROOT / "manifest.json")
     server = plugin["mcpServers"]["linkedin"]
-    assert plugin["version"] == released
+    script = bundle["server"]["entry_point"]
+    assert plugin["version"] == bundle["version"]
     assert server["args"][0] == "${CLAUDE_PLUGIN_ROOT}/scripts/start.sh"
-    # Same name and same arguments as .mcp.json, which Claude reads first and
+    # Same name and server arguments as .mcp.json, which Claude reads first and
     # this entry replaces.
-    assert server["args"][1:] == codex["args"]
-    assert server["args"][1] == f"linkedin-mcp-server-suite@{released}"
+    assert server["args"][1:] == codex["args"][1:]
+    assert _REPO_ROOT / script == _START
+    assert bundle["server"]["mcp_config"]["args"] == ["${__dirname}/" + script]
 
 
 def test_release_workflow_updates_verifies_and_commits_the_plugin() -> None:
@@ -57,50 +59,62 @@ def test_release_workflow_updates_verifies_and_commits_the_plugin() -> None:
     assert '"Claude plugin": [claude_plugin["version"]]' in workflow
 
 
+# Prints what it was asked to run; "python" is the fetch of the newest release.
+_FAKE_UVX = """#!/bin/sh
+case "$*" in
+  *" python "*) echo noise; exit ${FETCH_EXIT:-0} ;;
+  *) echo "uvx $* [${UV_PYTHON_PREFERENCE:-default}]" ;;
+esac
+"""
+# Writes an installer that puts uvx where uv's own does.
+_FAKE_CURL = """#!/bin/sh
+echo noise
+while [ "$1" != -o ]; do shift; done
+cat > "$2" <<'EOF'
+echo noise
+cp "$HOME/uvx" "$UV_UNMANAGED_INSTALL/uvx"
+EOF
+"""
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="the script is POSIX sh")
-@pytest.mark.parametrize("installed", [True, False])
-def test_start_script_runs_uvx_and_keeps_stdout_clean(
-    tmp_path: Path, installed: bool
+@pytest.mark.parametrize(
+    ("installed", "fetch_exit", "python"),
+    [(True, "0", "default"), (False, "0", "only-managed"), (True, "2", "default")],
+    ids=["own-uv", "no-uv", "offline"],
+)
+def test_start_script_starts_the_newest_release(
+    tmp_path: Path, installed: bool, fetch_exit: str, python: str
 ) -> None:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
-    data = tmp_path / "data"
-    uvx = '#!/bin/sh\necho "uvx $*"\n'
+    (tmp_path / "uvx").write_text(_FAKE_UVX, encoding="utf-8")
+    (tmp_path / "uvx").chmod(0o755)
+    (fake_bin / "curl").write_text(_FAKE_CURL, encoding="utf-8")
+    (fake_bin / "curl").chmod(0o755)
     if installed:
-        (fake_bin / "uvx").write_text(uvx, encoding="utf-8")
-    # A curl that writes an installer, which writes uvx where uv's own does.
-    (fake_bin / "curl").write_text(
-        "#!/bin/sh\necho noise\n"
-        'while [ "$1" != -o ]; do shift; done\n'
-        "cat > \"$2\" <<'EOF'\n"
-        'echo noise; mkdir -p "$UV_UNMANAGED_INSTALL"\n'
-        'printf \'#!/bin/sh\\necho "uvx $*"\\n\' > "$UV_UNMANAGED_INSTALL/uvx"\n'
-        'chmod +x "$UV_UNMANAGED_INSTALL/uvx"\n'
-        "EOF\n",
-        encoding="utf-8",
-    )
-    for tool in fake_bin.iterdir():
-        tool.chmod(0o755)
-
-    script = _START.read_text(encoding="utf-8")
+        (tmp_path / "uvx").rename(fake_bin / "uvx")
     # Machine-wide places may hold a real uv.
+    script = _START.read_text(encoding="utf-8")
     script = script.replace(":/opt/homebrew/bin:/usr/local/bin", "")
     copy = tmp_path / "start.sh"
     copy.write_text(script, encoding="utf-8")
-    env = {
-        "HOME": str(tmp_path),
-        "PATH": f"{fake_bin}{os.pathsep}/usr/bin{os.pathsep}/bin",
-        "LINKEDIN_PLUGIN_DATA": str(data),
-    }
+
     result = subprocess.run(
-        ["/bin/sh", str(copy), "pkg@1.2.3", "--transport", "stdio"],
-        env=env,
+        ["/bin/sh", str(copy), "--transport", "stdio"],
+        env={
+            "HOME": str(tmp_path),
+            "PATH": f"{fake_bin}{os.pathsep}/usr/bin{os.pathsep}/bin",
+            "FETCH_EXIT": fetch_exit,
+        },
         capture_output=True,
         text=True,
         timeout=30,
     )
 
     assert result.returncode == 0, result.stderr
-    # curl's own stdout goes nowhere near the MCP channel either.
-    assert result.stdout == "uvx pkg@1.2.3 --transport stdio\n"
-    assert (data / "uv" / "uvx").exists() is not installed
+    # Nothing but the server may write to stdout, the MCP channel.
+    assert result.stdout == (
+        f"uvx --offline linkedin-mcp-server-suite@latest --transport stdio [{python}]\n"
+    )
+    assert ("could not check" in result.stderr) is (fetch_exit != "0")
