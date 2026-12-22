@@ -7,7 +7,7 @@ For an installation guide, refer to the [README](https://github.com/rimonhanna/l
 
 Then click the downloaded file to install in Claude Desktop.
 
-> **Note:** MCP Bundles do not auto-update. You need to download and install the latest `.mcpb` file for each new release.
+> **Note:** Bundles from v4.38.0 on update themselves: quit and reopen Claude. Only an older bundle has to be replaced with this file, once.
 
 ## 🐍 Update PyPI Installation
 **For users who installed the `linkedin-mcp-server-suite` package:**

@@ -18,7 +18,7 @@ build
 dist
 htmlcov
 docs
-scripts
+/scripts
 tests
 AGENTS.md
 CLAUDE.md
@@ -36,3 +36,21 @@ renovate.json
 *.mcpb
 *.dxt
 .DS_Store
+# The bundle only starts the published package (plugins/.../scripts/start.sh).
+linkedin_mcp_server
+pyproject.toml
+uv.lock
+.python-version
+.claude-plugin
+.agents
+.codex-plugin
+skills
+server.json
+skills-lock.json
+docker-entrypoint.sh
+*.egg-info
+.coveragerc
+.dockerignore
+.pre-commit-config.yaml
+banner.svg
+how-it-works.svg

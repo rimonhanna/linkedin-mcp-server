@@ -34,9 +34,6 @@ from linkedin_mcp_server import __version__
 logger = logging.getLogger(__name__)
 
 _PYPI_URL = "https://pypi.org/pypi/linkedin-mcp-server-suite/json"
-_LATEST_RELEASE_URL = (
-    "https://github.com/rimonhanna/linkedin-mcp-server/releases/latest"
-)
 _CACHE_PATH = Path.home() / ".linkedin-mcp" / "update-check.json"
 _CACHE_TTL_SECONDS = 24 * 60 * 60
 _REQUEST_TIMEOUT_SECONDS = 2.0
@@ -182,11 +179,12 @@ def _is_meaningfully_behind(current: Version, latest: Version) -> bool:
 
 
 def _runtime_kind() -> str:
-    """Best-effort install method: ``docker``, ``mcpb``, or ``managed`` (uvx/local).
+    """Best-effort install method: ``docker``, ``launcher``, or ``managed`` (uvx/local).
 
-    Docker is detected from the runtime policy. A Claude Desktop bundle is otherwise
-    indistinguishable from uvx, so the bundle build sets ``LINKEDIN_MCP_RUNTIME=mcpb``
-    in its manifest; everything else is treated as the uvx/local managed case.
+    Docker is detected from the runtime policy. The Claude Desktop bundle and the
+    Claude plugin start the newest release themselves and are otherwise
+    indistinguishable from uvx, so each sets ``LINKEDIN_MCP_RUNTIME``; everything
+    else is treated as the uvx/local managed case.
     """
     try:
         from linkedin_mcp_server.bootstrap import RuntimePolicy, get_runtime_policy
@@ -195,8 +193,11 @@ def _runtime_kind() -> str:
             return "docker"
     except Exception:  # noqa: BLE001 - fall back to env / managed detection
         logger.debug("Could not resolve runtime policy", exc_info=True)
-    if os.environ.get("LINKEDIN_MCP_RUNTIME", "").strip().lower() == "mcpb":
-        return "mcpb"
+    if os.environ.get("LINKEDIN_MCP_RUNTIME", "").strip().lower() in (
+        "mcpb",
+        "plugin",
+    ):
+        return "launcher"
     return "managed"
 
 
@@ -208,12 +209,8 @@ def _update_action() -> str:
             "You are running in Docker: pull the newest image tag and recreate the "
             "container."
         )
-    if kind == "mcpb":
-        return (
-            "You are running the Claude Desktop bundle, which does not auto-update. "
-            f"Download the latest .mcpb from {_LATEST_RELEASE_URL} and reinstall it "
-            "in Claude Desktop."
-        )
+    if kind == "launcher":
+        return "It installs itself the next time Claude is quit and reopened."
     return (
         "Check this server's entry in the MCP client config: it should run "
         '"uvx linkedin-mcp-server-suite@latest" rather than a pinned version. If it pins a '

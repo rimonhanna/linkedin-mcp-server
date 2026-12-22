@@ -22,7 +22,6 @@
       "command": "/bin/sh",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/scripts/start.sh",
-        "linkedin-mcp-server-suite@4.37.0",
         "--transport",
         "stdio",
         "--timeout",
@@ -32,7 +31,7 @@
       ],
       "env": {
         "UV_HTTP_TIMEOUT": "300",
-        "LINKEDIN_PLUGIN_DATA": "${CLAUDE_PLUGIN_DATA}"
+        "LINKEDIN_MCP_RUNTIME": "plugin"
       }
     }
   }

@@ -53,7 +53,7 @@ The server is published on PyPI as [`linkedin-mcp-server-suite`](https://pypi.or
 > [!NOTE]
 > The server runs on your own computer, so it needs a desktop app: Claude Desktop, Claude Code, Codex, VS Code, Cursor or another local MCP client. It does not work in the Claude web app at claude.ai or in the mobile apps, which cannot start a program on your machine.
 
-1. **Claude Desktop:** download the `.mcpb` bundle from the [latest release](https://github.com/rimonhanna/linkedin-mcp-server/releases/latest) and click it to install. Needs [uv](https://docs.astral.sh/uv/getting-started/installation/). See [Claude Desktop MCP Bundle](#claude-desktop-mcp-bundle).
+1. **Claude Desktop:** download the `.mcpb` bundle from the [latest release](https://github.com/rimonhanna/linkedin-mcp-server/releases/latest) and click it to install. Nothing to install first on macOS and Linux, and it updates itself. See [Claude Desktop MCP Bundle](#claude-desktop-mcp-bundle).
 2. **Claude Cowork and Claude Code, with automatic updates** (macOS, Linux): install the [Claude plugin](#claude-plugin). It needs nothing installed first.
 3. **Claude Code, without the plugin:**
 
@@ -992,11 +992,13 @@ The Azure app registration, nginx and Docker Compose setup is in [`deploy/server
 
 ### Claude Desktop MCP Bundle
 
-**Prerequisites:** [Claude Desktop](https://claude.ai/download) and [uv](https://docs.astral.sh/uv/getting-started/installation/): the bundle runs the server with `uv run`.
+**Prerequisites:** [Claude Desktop](https://claude.ai/download). On Windows also [uv](https://docs.astral.sh/uv/getting-started/installation/); on macOS and Linux the bundle downloads its own copy when the machine has none.
 
 1. Download `linkedin-mcp-server-vX.Y.Z.mcpb` from the [latest release](https://github.com/rimonhanna/linkedin-mcp-server/releases/latest)
 2. Click the downloaded `.mcpb` file to install it into Claude Desktop
 3. Call any LinkedIn tool
+
+The bundle starts the newest release from PyPI, so an update arrives the next time you quit and reopen Claude. Without a network it starts the version it fetched last. A bundle from before v4.38.0 does not do this: replace it once.
 
 On startup, the bundle starts preparing the shared Patchright Chromium browser cache in the background. If you call a tool too early, Claude will surface a setup-in-progress error. On the first tool call that needs authentication, the server opens a LinkedIn login browser window and asks you to retry after sign-in.
 
@@ -1064,7 +1066,7 @@ uv tool install --from git+https://github.com/rimonhanna/linkedin-mcp-server lin
 
 For Cowork in the Claude desktop app, and for Claude Code. macOS and Linux.
 
-**Claude desktop app:** open the [plugins page](https://claude.ai/customize/plugins), choose **Add > Add marketplace**, enter `rimonhanna/linkedin-mcp-server`, and install **linkedin-mcp-server**. New releases arrive on their own.
+**Claude desktop app:** open the [plugins page](https://claude.ai/customize/plugins), choose **Add > Add marketplace**, enter `rimonhanna/linkedin-mcp-server`, and install **linkedin-mcp-server**.
 
 **Claude Code:**
 
@@ -1072,8 +1074,7 @@ For Cowork in the Claude desktop app, and for Claude Code. macOS and Linux.
 /plugin install linkedin-mcp-server --marketplace rimonhanna/linkedin-mcp-server
 ```
 
-Claude Code leaves updates off for marketplaces you add yourself: turn them on once under `/plugin` > **Marketplaces** > **rimonhanna**.
-
+- Like the bundle, the plugin starts the newest server release each time Claude starts. The skill that comes with it updates through the marketplace, which Claude Code does only when you turn on auto-update under `/plugin` > **Marketplaces** > **rimonhanna**.
 - The plugin runs on your computer. Regular Claude chats ignore it; use the [`.mcpb` bundle](#claude-desktop-mcp-bundle) there.
 - The first start downloads [uv](https://docs.astral.sh/uv/) if the machine has none, then the server. On a slow connection it can run out of time: start it again and it continues with what it already has.
 - Do not also install the bundle or add the server by hand in Claude Code, or every tool appears twice.
