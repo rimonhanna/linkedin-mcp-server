@@ -1,6 +1,6 @@
 {
   "name": "rimonhanna",
-  "description": "LinkedIn for Claude, through your own LinkedIn session.",
+  "description": "LinkedIn for Claude, through your own LinkedIn session, and a job-search assistant.",
   "owner": {
     "name": "Rimon Hanna",
     "url": "https://github.com/rimonhanna"
@@ -11,6 +11,12 @@
       "displayName": "LinkedIn MCP Server",
       "source": "./plugins/linkedin-mcp-server",
       "description": "Research profiles, companies, jobs, posts, and messages with your own LinkedIn session."
+    },
+    {
+      "name": "job-hunt",
+      "displayName": "Job Hunt",
+      "source": "./plugins/job-hunt",
+      "description": "Run a job search from first questions to signed offer, for any profession and country."
     }
   ]
 }

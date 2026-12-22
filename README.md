@@ -1079,6 +1079,24 @@ Claude Code leaves updates off for marketplaces you add yourself: turn them on o
 - Do not also install the bundle or add the server by hand in Claude Code, or every tool appears twice.
 - *Windows:* the plugin does not start there yet. Use the bundle, or `claude mcp add` above.
 
+### Job hunt plugin
+
+A second plugin in the same marketplace: a skill that runs a job search from the first questions to the offer, for any profession and country. It interviews you, improves your CV, finds and screens vacancies, writes letters, fills in applications in your own browser, and logs each one with proof. By default it asks before sending anything.
+
+**Claude desktop app:** add the marketplace as above and install **Job Hunt**.
+
+**Claude Code:**
+
+```
+/plugin install job-hunt --marketplace rimonhanna/linkedin-mcp-server
+```
+
+- It works on its own. With the LinkedIn plugin installed too, it can search jobs through your LinkedIn session.
+- Filling in forms needs browser control, such as Claude in Chrome. Without it, you get the letters and answers to paste.
+- Job sites may restrict accounts that apply automatically. Keep the pace modest.
+- Your CV, answers and log stay in `~/job-hunt/` on your computer, not in the plugin. What you enter also goes to Claude and to the employers you apply to.
+- It has no version number, so every change on `main` is an update. Claude Code installs updates by itself once you turn them on for the marketplace (see above).
+
 ### Codex plugin
 
 This repository includes an opt-in Codex plugin that bundles the MCP server and
