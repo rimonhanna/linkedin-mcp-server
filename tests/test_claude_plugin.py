@@ -24,7 +24,15 @@ def test_marketplace_resolves_the_plugin() -> None:
     marketplace = _load_json(_REPO_ROOT / ".claude-plugin" / "marketplace.json")
     (entry,) = marketplace["plugins"]
     plugin = _REPO_ROOT / entry["source"] / ".claude-plugin" / "plugin.json"
-    assert _load_json(plugin)["name"] == entry["name"]
+    manifest = _load_json(plugin)
+    bundle = _load_json(_REPO_ROOT / "manifest.json")
+    assert manifest["name"] == entry["name"]
+    # Listed under the same name and icon as the Desktop bundle.
+    assert manifest["displayName"] == bundle["display_name"]
+    assert entry["displayName"] == bundle["display_name"]
+    assert (_PLUGIN_ROOT / manifest["icon"]).read_bytes() == (
+        _REPO_ROOT / bundle["icon"]
+    ).read_bytes()
 
 
 def test_plugin_version_and_package_match_the_release() -> None:

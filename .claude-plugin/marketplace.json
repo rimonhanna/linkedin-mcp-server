@@ -8,6 +8,7 @@
   "plugins": [
     {
       "name": "linkedin-mcp-server",
+      "displayName": "LinkedIn MCP Server",
       "source": "./plugins/linkedin-mcp-server",
       "description": "Research profiles, companies, jobs, posts, and messages with your own LinkedIn session."
     }

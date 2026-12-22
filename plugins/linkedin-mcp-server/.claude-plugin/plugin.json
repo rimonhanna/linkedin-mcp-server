@@ -1,5 +1,7 @@
 {
   "name": "linkedin-mcp-server",
+  "displayName": "LinkedIn MCP Server",
+  "icon": "./assets/icon.png",
   "version": "4.37.0",
   "description": "Research LinkedIn through a local, browser-backed MCP server that uses your own LinkedIn session. Independent open-source project, not affiliated with LinkedIn.",
   "author": {
