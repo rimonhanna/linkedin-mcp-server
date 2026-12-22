@@ -1,0 +1,37 @@
+{
+  "name": "linkedin-mcp-server",
+  "version": "4.36.0",
+  "description": "Research LinkedIn through a local, browser-backed MCP server that uses your own LinkedIn session. Independent open-source project, not affiliated with LinkedIn.",
+  "author": {
+    "name": "Rimon Hanna",
+    "url": "https://github.com/rimonhanna"
+  },
+  "homepage": "https://github.com/rimonhanna/linkedin-mcp-server",
+  "repository": "https://github.com/rimonhanna/linkedin-mcp-server",
+  "license": "Apache-2.0",
+  "keywords": [
+    "linkedin",
+    "mcp",
+    "jobs",
+    "recruiting"
+  ],
+  "mcpServers": {
+    "linkedin": {
+      "command": "/bin/sh",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/start.sh",
+        "linkedin-mcp-server-suite@4.36.0",
+        "--transport",
+        "stdio",
+        "--timeout",
+        "10000",
+        "--tool-timeout",
+        "180"
+      ],
+      "env": {
+        "UV_HTTP_TIMEOUT": "300",
+        "LINKEDIN_PLUGIN_DATA": "${CLAUDE_PLUGIN_DATA}"
+      }
+    }
+  }
+}
