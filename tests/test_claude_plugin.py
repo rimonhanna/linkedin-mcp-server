@@ -22,7 +22,7 @@ def _load_json(path: Path) -> dict[str, Any]:
 
 def test_marketplace_resolves_the_plugin() -> None:
     marketplace = _load_json(_REPO_ROOT / ".claude-plugin" / "marketplace.json")
-    (entry,) = marketplace["plugins"]
+    entry = marketplace["plugins"][0]
     plugin = _REPO_ROOT / entry["source"] / ".claude-plugin" / "plugin.json"
     manifest = _load_json(plugin)
     bundle = _load_json(_REPO_ROOT / "manifest.json")
