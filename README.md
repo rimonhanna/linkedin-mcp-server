@@ -54,21 +54,22 @@ The server is published on PyPI as [`linkedin-mcp-server-suite`](https://pypi.or
 > The server runs on your own computer, so it needs a desktop app: Claude Desktop, Claude Code, Codex, VS Code, Cursor or another local MCP client. It does not work in the Claude web app at claude.ai or in the mobile apps, which cannot start a program on your machine.
 
 1. **Claude Desktop:** download the `.mcpb` bundle from the [latest release](https://github.com/rimonhanna/linkedin-mcp-server/releases/latest) and click it to install. Needs [uv](https://docs.astral.sh/uv/getting-started/installation/). See [Claude Desktop MCP Bundle](#claude-desktop-mcp-bundle).
-2. **Claude Code:**
+2. **Claude Cowork and Claude Code, with automatic updates** (macOS, Linux): install the [Claude plugin](#claude-plugin). It needs nothing installed first.
+3. **Claude Code, without the plugin:**
 
    ```bash
    claude mcp add linkedin -e UV_HTTP_TIMEOUT=300 -- uvx linkedin-mcp-server-suite
    ```
 
-3. **VS Code and Cursor:**
+4. **VS Code and Cursor:**
 
    [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_Server-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=linkedin&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22linkedin-mcp-server-suite%22%5D%2C%22env%22%3A%7B%22UV_HTTP_TIMEOUT%22%3A%22300%22%7D%7D)
    [![Install in VS Code Insiders](https://img.shields.io/badge/VS_Code_Insiders-Install_Server-24bfa5?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=linkedin&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22linkedin-mcp-server-suite%22%5D%2C%22env%22%3A%7B%22UV_HTTP_TIMEOUT%22%3A%22300%22%7D%7D&quality=insiders)
    [<img src="https://cursor.com/deeplink/mcp-install-dark.svg" alt="Install in Cursor">](https://cursor.com/en/install-mcp?name=linkedin&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJsaW5rZWRpbi1tY3Atc2VydmVyLXN1aXRlIl0sImVudiI6eyJVVl9IVFRQX1RJTUVPVVQiOiIzMDAifX0%3D)
 
-4. **Homebrew** (macOS on Apple silicon, Linux): `brew install rimonhanna/tap/linkedin-mcp-server-suite`. See [Homebrew](#homebrew).
-5. **uvx, pipx or pip:** `uvx linkedin-mcp-server-suite`, `pipx install linkedin-mcp-server-suite` or `pip install linkedin-mcp-server-suite`. See the [Quickstart](#quickstart) and [Without uv](#without-uv-pipx--pip).
-6. **Codex:** install the [Codex plugin](#codex-plugin).
+5. **Homebrew** (macOS on Apple silicon, Linux): `brew install rimonhanna/tap/linkedin-mcp-server-suite`. See [Homebrew](#homebrew).
+6. **uvx, pipx or pip:** `uvx linkedin-mcp-server-suite`, `pipx install linkedin-mcp-server-suite` or `pip install linkedin-mcp-server-suite`. See the [Quickstart](#quickstart) and [Without uv](#without-uv-pipx--pip).
+7. **Codex:** install the [Codex plugin](#codex-plugin).
 
 ## Quickstart
 
@@ -1058,6 +1059,25 @@ To run the latest `main` before it is released:
 ```bash
 uv tool install --from git+https://github.com/rimonhanna/linkedin-mcp-server linkedin-mcp-server-suite
 ```
+
+### Claude plugin
+
+For Cowork in the Claude desktop app, and for Claude Code. macOS and Linux.
+
+**Claude desktop app:** open the [plugins page](https://claude.ai/customize/plugins), choose **Add > Add marketplace**, enter `rimonhanna/linkedin-mcp-server`, and install **linkedin-mcp-server**. New releases arrive on their own.
+
+**Claude Code:**
+
+```
+/plugin install linkedin-mcp-server --marketplace rimonhanna/linkedin-mcp-server
+```
+
+Claude Code leaves updates off for marketplaces you add yourself: turn them on once under `/plugin` > **Marketplaces** > **rimonhanna**.
+
+- The plugin runs on your computer. Regular Claude chats ignore it; use the [`.mcpb` bundle](#claude-desktop-mcp-bundle) there.
+- The first start downloads [uv](https://docs.astral.sh/uv/) if the machine has none, then the server. On a slow connection it can run out of time: start it again and it continues with what it already has.
+- Do not also install the bundle or add the server by hand in Claude Code, or every tool appears twice.
+- *Windows:* the plugin does not start there yet. Use the bundle, or `claude mcp add` above.
 
 ### Codex plugin
 

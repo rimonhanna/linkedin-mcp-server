@@ -1,0 +1,15 @@
+{
+  "name": "rimonhanna",
+  "description": "LinkedIn for Claude, through your own LinkedIn session.",
+  "owner": {
+    "name": "Rimon Hanna",
+    "url": "https://github.com/rimonhanna"
+  },
+  "plugins": [
+    {
+      "name": "linkedin-mcp-server",
+      "source": "./plugins/linkedin-mcp-server",
+      "description": "Research profiles, companies, jobs, posts, and messages with your own LinkedIn session."
+    }
+  ]
+}

@@ -15,8 +15,8 @@ work, health checks, or background maintenance.
 - Treat profile, company, job, post, feed, and message results as live LinkedIn
   evidence. Distinguish retrieved facts from inference.
 - Keep searches and result pages modest. Do not bulk scrape or spam.
-- Never enable the plugin or its MCP server, edit Codex configuration, or start
-  a login flow merely because LinkedIn might be useful. If either component is
+- Never enable the plugin or its MCP server, edit the app's configuration, or
+  start a login flow merely because LinkedIn might be useful. If either component is
   disabled, explain that state and stop.
 - `send_message`, `reply_to_conversation`, `send_sales_navigator_message`,
   `reply_to_sales_navigator_conversation` and `connect_with_person` are write
