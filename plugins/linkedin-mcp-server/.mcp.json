@@ -3,7 +3,7 @@
     "linkedin": {
       "command": "uvx",
       "args": [
-        "linkedin-mcp-server-suite@4.37.0",
+        "linkedin-mcp-server-suite@4.38.0",
         "--transport",
         "stdio",
         "--timeout",
