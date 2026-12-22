@@ -303,39 +303,39 @@
   "user_config": {
     "chrome_path": {
       "type": "file",
-      "title": "Chrome executable",
-      "description": "Optional. Path to a Chrome, Chromium or Chrome for Testing executable to use instead of the bundled Chromium, such as /usr/bin/google-chrome. On macOS choose the binary inside the .app, such as /Applications/Google Chrome.app/Contents/MacOS/Google Chrome, not the .app itself. Leave blank to use the bundled browser.",
+      "title": "Chrome executable (advanced, leave blank)",
+      "description": "Most people leave this blank. Path to a Chrome, Chromium or Chrome for Testing executable to use instead of the bundled Chromium, such as /usr/bin/google-chrome. On macOS choose the binary inside the .app, such as /Applications/Google Chrome.app/Contents/MacOS/Google Chrome, not the .app itself. Leave blank to use the bundled browser.",
       "required": false,
       "default": ""
     },
     "proxy_server": {
       "type": "string",
-      "title": "Proxy server",
-      "description": "Optional. Route the browser through a proxy, as scheme://host:port (http, https, socks4 or socks5). May also include credentials, as http://user:password@host:port. Only browser traffic is routed.",
+      "title": "Proxy server (advanced, leave blank)",
+      "description": "Most people leave this blank. Route the browser through a proxy, as scheme://host:port (http, https, socks4 or socks5). May also include credentials, as http://user:password@host:port. Only browser traffic is routed.",
       "required": false,
       "default": "",
       "sensitive": true
     },
     "proxy_username": {
       "type": "string",
-      "title": "Proxy username",
-      "description": "Optional. Username for the proxy, if it requires one.",
+      "title": "Proxy username (advanced, leave blank)",
+      "description": "Most people leave this blank. Username for the proxy, if it requires one.",
       "required": false,
       "default": "",
       "sensitive": true
     },
     "proxy_password": {
       "type": "string",
-      "title": "Proxy password",
-      "description": "Optional. Password for the proxy. Chromium cannot authenticate to a SOCKS proxy, so credentials require an http or https endpoint.",
+      "title": "Proxy password (advanced, leave blank)",
+      "description": "Most people leave this blank. Password for the proxy. Chromium cannot authenticate to a SOCKS proxy, so credentials require an http or https endpoint.",
       "required": false,
       "default": "",
       "sensitive": true
     },
     "proxy_bypass": {
       "type": "string",
-      "title": "Proxy bypass list",
-      "description": "Optional. Comma-separated hosts to reach directly instead of through the proxy.",
+      "title": "Proxy bypass list (advanced, leave blank)",
+      "description": "Most people leave this blank. Comma-separated hosts to reach directly instead of through the proxy.",
       "required": false,
       "default": ""
     }
