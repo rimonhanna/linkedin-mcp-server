@@ -1,6 +1,6 @@
 {
   "name": "linkedin-mcp-server",
-  "version": "4.36.0",
+  "version": "4.37.0",
   "description": "Research LinkedIn through a local, browser-backed MCP server that uses your own LinkedIn session. Independent open-source project, not affiliated with LinkedIn.",
   "author": {
     "name": "Rimon Hanna",
@@ -20,7 +20,7 @@
       "command": "/bin/sh",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/scripts/start.sh",
-        "linkedin-mcp-server-suite@4.36.0",
+        "linkedin-mcp-server-suite@4.37.0",
         "--transport",
         "stdio",
         "--timeout",

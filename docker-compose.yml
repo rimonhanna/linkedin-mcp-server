@@ -1,6 +1,6 @@
 services:
   linkedin-mcp:
-    image: rimonhanna/linkedin-mcp-server:4.36.0
+    image: rimonhanna/linkedin-mcp-server:4.37.0
     volumes:
       - ~/.linkedin-mcp:/home/pwuser/.linkedin-mcp
     environment:
