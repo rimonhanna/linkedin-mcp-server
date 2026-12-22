@@ -54,3 +54,4 @@ docker-entrypoint.sh
 .pre-commit-config.yaml
 banner.svg
 how-it-works.svg
+job-hunt

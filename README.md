@@ -1092,7 +1092,7 @@ A second plugin in the same marketplace: a skill that runs a job search from the
 /plugin install job-hunt --marketplace rimonhanna/linkedin-mcp-server
 ```
 
-- It works on its own. With the LinkedIn plugin installed too, it can search jobs through your LinkedIn session.
+- It works on its own. With the LinkedIn plugin installed too, or the `.mcpb` bundle in regular Claude chats, it can search jobs through your LinkedIn session.
 - Filling in forms needs browser control, such as Claude in Chrome. Without it, you get the letters and answers to paste.
 - Job sites may restrict accounts that apply automatically. Keep the pace modest.
 - Your CV, answers and log stay in `~/job-hunt/` on your computer, not in the plugin. What you enter also goes to Claude and to the employers you apply to.
