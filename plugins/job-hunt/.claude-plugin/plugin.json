@@ -1,0 +1,19 @@
+{
+  "name": "job-hunt",
+  "displayName": "Job Hunt",
+  "description": "Run a job search from first questions to signed offer: interview, CV, vacancies, letters, applications in your own browser, and a log with proof. For any profession and country.",
+  "author": {
+    "name": "Rimon Hanna",
+    "url": "https://github.com/rimonhanna"
+  },
+  "homepage": "https://github.com/rimonhanna/linkedin-mcp-server#job-hunt-plugin",
+  "repository": "https://github.com/rimonhanna/linkedin-mcp-server",
+  "license": "Apache-2.0",
+  "keywords": [
+    "jobs",
+    "job-search",
+    "cv",
+    "resume",
+    "applications"
+  ]
+}
