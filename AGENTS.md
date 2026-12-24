@@ -200,6 +200,29 @@ Optional additional keys:
   fixture imitating LinkedIn's markup is a claim about LinkedIn, while one
   driving a synthetic container is a claim about the algorithm only.
 
+## Hosted Agents Without a LinkedIn Session
+
+These rules are for an agent working in a sandbox that has no LinkedIn login,
+such as a Dutopilot pilot. There they take precedence over the sections that
+ask for a live check or a full test run.
+
+- **Never contact LinkedIn.** Do not start the server against a profile, log
+  in, or open a LinkedIn page. Say in the PR that the live check is still open;
+  the maintainer does it.
+- **Never guess a page.** A ticket labelled `needs-live-page` is built only
+  from a recorded, anonymised fixture that is already in the repository.
+  Without one, stop and say which recording is missing. Never add a real name,
+  id, message or cookie to a fixture.
+- **Run only the tests that cover the change**, never the whole suite, plus
+  `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check`.
+  When a tool is added, removed or gets a new parameter, also run
+  `tests/scraping/test_facade_contracts.py`,
+  `tests/scraping/test_policy_traces.py` and `tests/test_manifest.py`.
+- **Never release.** Do not change the version in `pyproject.toml`, `uv.lock`
+  or a file the release bot syncs: a version bump on `main` publishes at once.
+- **Regenerate generated files after merging `main`**; never merge them by
+  hand.
+
 ## Verifying Bug Reports
 
 Always verify scraping bugs end-to-end against live LinkedIn, not just code analysis. Use `uv run`, not `uvx`, so the running process reflects your workspace. Use `uvx` only for packaged distribution verification. For live Docker investigations, refresh the source session first with `uv run -m linkedin_mcp_server --login` before testing each materially different approach. Assume a valid login profile already exists at `~/.linkedin-mcp/profile/`.
